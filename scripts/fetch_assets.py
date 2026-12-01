@@ -1,10 +1,12 @@
 """
-国内免 VPN 友好型批量素材采集与联系表生成脚本（v2.1）
-核心目标：把搜图环节的 LLM Token 消耗降低 80%–95%，并彻底消除外网超时卡死：
+全球通用免 VPN 批量素材采集与联系表生成脚本（v2.4 — 中国大陆 & 海外均免 VPN 开箱即用）
+核心目标：把搜图环节的 LLM Token 消耗降低 80%–95%，并实现国内外零配置自动路由、绝不卡死：
 1. 本地缓存优先（assets_manifest.json）：同一机构二次换风格 0 网络、0 Token 直接复用；
-2. 国内免 VPN 优先（cn.bing.com 公开图片检索）+ 水印域名黑名单 + 非本部实体黑名单；
-3. Wikimedia Commons API 作为可选增强通道（4 秒短超时，无代理环境自动秒跳过）；
-4. 自动执行分辨率校验、MD5 去重，并将全部候选图拼成 1 张带编号的 contact_sheet.png，
+2. 全球免 VPN 自动路由（--region auto|cn|global，默认 auto）：
+   - 海外网络：自动直连 Wikimedia Commons (CC 开源原图) + www.bing.com（短超时检测）；
+   - 中国大陆网络：Wikimedia 短超时秒跳过，自动直连 cn.bing.com 免 VPN 通道；
+   - 双端共享 20 个商业水印图库域名黑名单 + 非本部实体黑名单；
+3. 自动执行分辨率校验、MD5 去重，并将全部候选图拼成 1 张带编号的 contact_sheet.png，
    Agent 只需调 1 次 read_file 即可完成全部视觉初筛与选图！
 """
 
@@ -101,16 +103,15 @@ def _is_blacklisted(url: str, title: str = "") -> bool:
     return False
 
 
-def _search_cn_bing_images(query: str, limit: int = 24) -> List[Tuple[str, str]]:
-    """国内免 VPN 直连通道：检索 cn.bing.com 公开图片候选链接与标题。"""
+def _search_bing_images(query: str, host: str = "cn.bing.com", limit: int = 24, timeout: float = 6.0) -> List[Tuple[str, str]]:
+    """Bing 公开图片检索：支持 cn.bing.com（中国大陆免 VPN）与 www.bing.com（海外免 VPN）。"""
     q = urllib.parse.quote(query)
-    url = f"https://cn.bing.com/images/async?q={q}&first=1&count={limit}&qft=+filterui:imagesize-large"
-    raw = _http_get(url, timeout=8.0)
+    url = f"https://{host}/images/async?q={q}&first=1&count={limit}&qft=+filterui:imagesize-large"
+    raw = _http_get(url, timeout=timeout)
     if not raw:
         return []
     text = raw.decode("utf-8", errors="ignore")
     results: List[Tuple[str, str]] = []
-    # 解析 m="{...murl:...}" JSON 片段
     for m_attr in re.findall(r'm="(\{[^"]+\})"', text):
         try:
             obj = json.loads(html.unescape(m_attr))
@@ -208,6 +209,7 @@ def fetch_candidates(
     count: int = 10,
     min_width: int = 1100,
     min_height: int = 620,
+    region: str = "auto",
     enable_wikimedia: bool = True,
     force: bool = False,
 ) -> Dict[str, Any]:
@@ -225,13 +227,23 @@ def fetch_candidates(
         except Exception:
             pass
 
-    # 2. 国内免 VPN 主通道 + Wikimedia 短超时增强
+    # 2. 全球免 VPN 自动路由（中国大陆免 VPN + 海外免 VPN 自动切换，短超时绝不卡死）
     candidates: List[Tuple[str, str]] = []
-    bing_res = _search_cn_bing_images(query, limit=max(24, count * 3))
-    candidates.extend(bing_res)
-    if enable_wikimedia and len(candidates) < count * 2:
-        wiki_res = _search_wikimedia_commons(query, limit=12)
-        candidates.extend(wiki_res)
+    target_pool = max(24, count * 3)
+    if region == "cn":
+        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=7.0))
+    elif region == "global":
+        if enable_wikimedia:
+            candidates.extend(_search_wikimedia_commons(query, limit=14))
+        if len(candidates) < target_pool:
+            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=6.0))
+    else:
+        # auto 模式：先试 cn.bing.com（国内免VPN快，海外亦多可连），若不足再无缝补充 www.bing.com 与 Wikimedia（均带短超时）
+        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=5.0))
+        if len(candidates) < count * 2:
+            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=5.0))
+        if enable_wikimedia and len(candidates) < count * 2:
+            candidates.extend(_search_wikimedia_commons(query, limit=12))
 
     seen_md5: set[str] = set()
     saved_paths: List[Path] = []
@@ -304,6 +316,12 @@ def main() -> None:
     parser.add_argument("--query", default="", help="Search query (e.g. '现代高校图书馆 校园建筑 风景')")
     parser.add_argument("--out", required=True, help="Output directory (e.g. workspace/<org_slug>/photos)")
     parser.add_argument("--count", type=int, default=10, help="Target candidate image count (default: 10)")
+    parser.add_argument(
+        "--region",
+        choices=["auto", "cn", "global"],
+        default="auto",
+        help="Zero-VPN routing mode: auto (Mainland China + Global auto-fallback), cn (Mainland China only), global (Wikimedia + www.bing.com)",
+    )
     parser.add_argument("--no-wikimedia", action="store_true", help="Disable Wikimedia Commons fallback")
     parser.add_argument("--force", action="store_true", help="Ignore existing cache and re-fetch")
     parser.add_argument("--select", default="", help="Comma-separated candidate IDs to finalize into manifest (e.g. '1,3,5,7')")
@@ -323,6 +341,7 @@ def main() -> None:
         query=args.query,
         out_dir=out_dir,
         count=args.count,
+        region=args.region,
         enable_wikimedia=not args.no_wikimedia,
         force=args.force,
     )

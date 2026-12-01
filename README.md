@@ -55,8 +55,8 @@ An open-source **Agent Skill + deterministic Python rendering engine** that turn
      - `brand.json`, `style.json` (with `svg_palette` & content safe box), `layouts.json` (with `semantic_layout_map`), and `AGENT_PROMPT.md`.
 6. **Reference Template Rebranding (`scripts/template_rebrander.py`)**
    - Already have a favorite `.pptx` template from GitHub or a designer? Pass it via `reference_template.path` to either **rebrand it in-place** (`rebrand_inplace`: patches `theme1.xml`, intelligently remaps hardcoded brand-color clusters while protecting black/white/gray text legibility, and injects your auto-trimmed hollow seal) or **extract its visual mood** (`style_extract`) to regenerate a fresh 23-slide / 14-slide native master deck.
-7. **Low-Token Asset Sourcing, Thumbnail Walls & 6-Rule QA Gate**
-   - `scripts/fetch_assets.py`: Batch photo fetcher with watermark-domain & off-entity blacklists, MD5 deduplication, local manifest caching, 1-round fuse, and a single numbered **`contact_sheet.png`** (cuts multimodal image-inspection tokens by 80%+).
+7. **Zero-VPN Global Asset Sourcing, Thumbnail Walls & 6-Rule QA Gate**
+   - `scripts/fetch_assets.py`: **Zero-VPN ready in both Mainland China and worldwide** (`--region auto|cn|global` automatically routes between `cn.bing.com`, `www.bing.com`, and Wikimedia Commons with short-timeout fallback), with watermark-domain & off-entity blacklists, MD5 deduplication, local manifest caching, 1-round fuse, and a single numbered **`contact_sheet.png`** (cuts multimodal image-inspection tokens by 80%+).
    - `scripts/thumbnail_wall.py`: Auto-generates a `4×N` overview PNG for instant visual review.
    - `scripts/qa_checker.py`: 6 automated gates — pixel-sampled WCAG contrast, anti-chromostereopsis color clash check, safe-zone boundary check, master & unique-background check, **text bounding-box collision detection**, and **strict OpenXML XSD integrity** (prevents PowerPoint repair prompts).
 

@@ -52,19 +52,19 @@ description: >-
    - **官方校训或单位核心理念口号**（`motto`，例如目标高校的官方校训或单位使命标语）。
    - 机构标志性建筑或代表性景观名称（例如图书馆、主楼、校门、生态湿地等）。
 
-## Step 2: 极省 Token 三段式合规采图与视觉初筛（国内免 VPN 友好）
+## Step 2: 极省 Token 三段式合规采图与视觉初筛（中国大陆 & 海外均免 VPN 开箱即用）
 
-为避免多轮搜图与逐张看图消耗大量 Token 或因外网受限卡死，严格按以下 **三段式漏斗** 获取素材：
+为避免多轮搜图与逐张看图消耗大量 Token 或因跨区网络受限卡死，严格按以下 **三段式漏斗** 获取素材：
 
 1. **第一段 · 本地缓存 / 用户自有图优先（0 网络、0 Token）**：
    - 优先使用用户本地提供的校徽、院徽（`secondary_logo_path`）与实景照片；
    - 若 `./workspace/<org_slug>/photos/assets_manifest.json` 已存在且有已审核图片，直接复用本地缓存，**0 次联网检索**。
-2. **第二段 · 国内免 VPN 脚本批量抓图 +「1 张联系表」集中核验（省 80%+ Token）**：
-   - **禁止** LLM 手工多轮网页搜图并逐张调用 `read_file`！直接运行确定性采图脚本：
+2. **第二段 · 全球免 VPN 自动路由脚本批量抓图 +「1 张联系表」集中核验（省 80%+ Token）**：
+   - **禁止** LLM 手工多轮网页搜图并逐张调用 `read_file`！直接运行确定性采图脚本（默认 `--region auto`，**中国大陆免 VPN 与海外免 VPN 均自动适配**）：
      ```bash
-     python scripts/fetch_assets.py --query "<目标机构名> 校园 建筑 风景" --out ./workspace/<org_slug>/photos --count 10
+     python scripts/fetch_assets.py --query "<目标机构名> 校园 建筑 风景" --out ./workspace/<org_slug>/photos --count 10 --region auto
      ```
-   - 脚本自动走 **国内免 VPN 主通道（`cn.bing.com` 公开检索）** + 可选 Wikimedia Commons 4 秒短超时增强，并在本地自动过滤商业水印图库域名（`vcg / veer / nipic / 58pic / shutterstock / getty`）、过滤非本部黑名单词（`附属医院 / hospital / 附中 / 地铁 / metro / 地图 / 海报`）、过滤低清图并执行 MD5 去重，最后拼成 **1 张带编号的 `contact_sheet.png`**。
+   - 脚本在 `auto` 模式下自动路由 `cn.bing.com`（中国大陆免 VPN 直连）↔ `www.bing.com` + Wikimedia Commons（海外免 VPN 直连，均带短超时秒降级绝不阻塞），也可显式指定 `--region cn` 或 `--region global`；并在本地自动过滤商业水印图库域名（`vcg / veer / nipic / 58pic / shutterstock / getty`）、过滤非本部黑名单词（`附属医院 / hospital / 附中 / 地铁 / metro / 地图 / 海报`）、过滤低清图并执行 MD5 去重，最后拼成 **1 张带编号的 `contact_sheet.png`**。
    - **仅调用 1 次 `read_file` 查看 `contact_sheet.png`**，一次性完成实体一致性（确属本部、无水印）与色调协调核验，再用 `--select 1,3,5,7` 固化写入缓存清单！
 3. **第三段 · 1 轮熔断 + AI 氛围图兜底（绝不死磕搜图）**：
    - 若脚本 1 轮抓到的合规高清图不足 **4–6 张**（触发 `[FUSE TRIGGERED]`），**立即熔断停止联网搜索**，绝不浪费 Token：
