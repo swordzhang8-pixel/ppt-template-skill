@@ -13,6 +13,30 @@
       "type": "string",
       "description": "可选：机构英文名称或缩写，用于封面装饰副标题"
     },
+    "sub_org_name": {
+      "type": "string",
+      "description": "可选：二级学院、部门或联合实验室名称（如 '信息学院'），用于封面与页脚联名展示"
+    },
+    "motto": {
+      "type": "string",
+      "description": "可选：高校校训或单位核心理念口号（如 '自强不息 · 止于至善'），用于封面、金句页与封底文化点缀"
+    },
+    "scenario": {
+      "type": "string",
+      "enum": ["general", "defense", "work_report", "grant"],
+      "default": "general",
+      "description": "汇报场景：general(通用) / defense(学位毕业答辩) / work_report(年度述职汇报) / grant(科研立项申请)"
+    },
+    "topic": {
+      "type": "string",
+      "description": "可选：具体汇报主题（如 '红树林植物生态修复'、'深海珊瑚礁监测'），自动驱动语义配色与标题话术"
+    },
+    "motif": {
+      "type": "string",
+      "enum": ["auto", "blossom", "aerospace", "bio_helix", "wave", "tech_grid", "classic", "none"],
+      "default": "auto",
+      "description": "角落极淡灵魂符号底纹：auto(自动匹配) / blossom(花卉/校花) / aerospace(火箭与星球轨道) / bio_helix(DNA双螺旋) / wave(海洋水波纹) / tech_grid(科技点阵) / classic(中式回纹) / none"
+    },
     "org_type": {
       "type": "string",
       "enum": ["university", "government", "eco", "tech", "medical", "enterprise", "general"],
@@ -20,9 +44,9 @@
     },
     "style": {
       "type": "string",
-      "enum": ["academic", "formal", "modern", "eco_fresh"],
+      "enum": ["academic", "tech_dark", "formal_gov", "eco_fresh", "formal", "modern"],
       "default": "academic",
-      "description": "对应 assets/skeletons/ 下的空白母版骨架风格"
+      "description": "4套视觉风格皮肤：academic(象牙白学术风) / tech_dark(深空暗黑发布会风) / formal_gov(庄重政务红金风) / eco_fresh(自然清新画册风)"
     },
     "colors": {
       "type": "object",
@@ -35,7 +59,7 @@
         "text_dark": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
         "source": {
           "type": "string",
-          "enum": ["vi_official", "logo_extracted", "industry_rule", "user_custom"],
+          "enum": ["topic_semantic", "vi_official", "logo_extracted", "industry_rule", "user_custom", "auto"],
           "default": "industry_rule"
         }
       }
@@ -43,11 +67,20 @@
     "assets": {
       "type": "object",
       "properties": {
-        "logo_path": { "type": ["string", "null"], "description": "本地校徽/Logo 图片路径" },
-        "logo_badge": { "type": "boolean", "default": true, "description": "是否为非透明底 Logo 自动加白色圆角徽章底托" },
+        "logo_path": { "type": ["string", "null"], "description": "本地校徽/Logo 图片路径（用于主徽章与内页淡彩水印）" },
+        "secondary_logo_path": { "type": ["string", "null"], "description": "可选：二级学院/实验室/合作单位联名 Logo 路径（自动去背紧致裁剪）" },
+        "wordmark_path": { "type": ["string", "null"], "description": "可选：公开的官方书法校名/单位标准字图片路径（自动去背紧致裁剪）" },
+        "lockup_path": { "type": ["string", "null"], "description": "可选：官方「校徽+校名」标准横向组合图路径（优先级最高，自动去背紧致裁剪）" },
         "cover_bg_path": { "type": ["string", "null"], "description": "封面标志性建筑/风景图本地路径" },
-        "section_bg_path": { "type": ["string", "null"], "description": "章节过渡页风景图本地路径" },
-        "bg_overlay_opacity": { "type": "number", "minimum": 0.0, "maximum": 0.95, "default": 0.55 }
+        "section_bg_path": { "type": ["string", "null"], "description": "章节过渡页风景图本地路径（单图兼容字段）" },
+        "ending_bg_path": { "type": ["string", "null"], "description": "可选：致谢封底独立风景图路径" },
+        "landmark_paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "多张标志性建筑/校园风景图路径列表：自动分配给封面、各章节页、图文画廊与致谢封底，避免重复单调"
+        },
+        "bg_overlay_opacity": { "type": "number", "minimum": 0.0, "maximum": 0.95, "default": 0.55 },
+        "custom_motif_path": { "type": ["string", "null"], "description": "可选：自定义单位灵魂符号透明线稿 PNG（引擎自动按主题色重染并降至极淡透明度锁进母版）" }
       }
     },
     "output_path": {

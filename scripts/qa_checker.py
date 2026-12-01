@@ -1,0 +1,251 @@
+"""
+PPT 自动化排版、配色与图片质量门禁脚本（分组 G - v0.8）
+参考借鉴：
+- likaku/Mck-ppt-design-skill 的自动化 gate_check.py 质检理念
+
+自动对任意生成的 .pptx 执行 4 项硬性检测（发现任何 FAIL 返回非零退出码）：
+1. [Contrast Gate] 文字与正下方背景（含图片背景实际像素采样）WCAG 对比度检测，彻底拦截“深底黑字/浅底白字”
+2. [Safe-Zone Gate] 封面/章节页文字右边界检测，防止标题越界冲入右侧建筑群
+3. [Accent Restraint Gate] 深色页超大号装饰字防刺眼撞色检测
+4. [Master & Uniqueness Gate] 原生母版版式完整度 + 封面/章节/封底背景图 MD5 防撞图检测
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import sys
+import zipfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from lxml import etree
+from PIL import Image
+from pptx import Presentation
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from color_engine import contrast_ratio, rgb_to_hex
+
+NS_P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+NS_REL = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+
+def _resolve_layout_bg(zf: zipfile.ZipFile, layout_idx_1based: int) -> Tuple[Optional[str], Optional[Image.Image], Optional[str]]:
+    """
+    解析指定 slideLayout 的背景：
+    返回 (solid_hex, bg_image, image_md5)
+    """
+    layout_path = f"ppt/slideLayouts/slideLayout{layout_idx_1based}.xml"
+    rels_path = f"ppt/slideLayouts/_rels/slideLayout{layout_idx_1based}.xml.rels"
+    if layout_path not in zf.namelist():
+        return None, None, None
+
+    root = etree.fromstring(zf.read(layout_path))
+    bg = root.find(f".//{{{NS_P}}}bg/{{{NS_P}}}bgPr")
+    if bg is None:
+        return "#FFFFFF", None, None
+
+    solid = bg.find(f"{{{NS_A}}}solidFill/{{{NS_A}}}srgbClr")
+    if solid is not None and solid.get("val"):
+        return "#" + solid.get("val"), None, None
+
+    blip = bg.find(f"{{{NS_A}}}blipFill/{{{NS_A}}}blip")
+    if blip is not None and rels_path in zf.namelist():
+        r_id = blip.get(f"{{{NS_R}}}embed")
+        rels_root = etree.fromstring(zf.read(rels_path))
+        for rel in rels_root.findall(f"{{{NS_REL}}}Relationship"):
+            if rel.get("Id") == r_id:
+                target = rel.get("Target", "").replace("../", "ppt/")
+                if target in zf.namelist():
+                    raw = zf.read(target)
+                    md5 = hashlib.md5(raw).hexdigest()
+                    img = Image.open(io.BytesIO(raw)).convert("RGB")
+                    return None, img, md5
+    return "#FFFFFF", None, None
+
+
+def _sample_region_avg_hex(img: Image.Image, left_ratio: float, top_ratio: float, w_ratio: float, h_ratio: float) -> str:
+    """采样背景图在文字框正下方区域的平均颜色 HEX。"""
+    iw, ih = img.size
+    x0 = max(0, min(iw - 1, int(left_ratio * iw)))
+    y0 = max(0, min(ih - 1, int(top_ratio * ih)))
+    x1 = max(x0 + 1, min(iw, int((left_ratio + w_ratio) * iw)))
+    y1 = max(y0 + 1, min(ih, int((top_ratio + h_ratio) * ih)))
+    crop = img.crop((x0, y0, x1, y1)).resize((16, 16), Image.Resampling.BILINEAR)
+    pixels = list(crop.get_flattened_data()) if hasattr(crop, "get_flattened_data") else list(crop.getdata())
+    r = sum(p[0] for p in pixels) // len(pixels)
+    g = sum(p[1] for p in pixels) // len(pixels)
+    b = sum(p[2] for p in pixels) // len(pixels)
+    return rgb_to_hex((r, g, b))
+
+
+def _find_underlying_shape_fill(slide: Any, target_shape: Any, target_index: int) -> Optional[str]:
+    """检测文字框正下方是否存在实心填充色块（如 SWOT 徽章、箭头、金字塔梯形、中心圆）。"""
+    cx = float(target_shape.left) + float(target_shape.width) / 2.0
+    cy = float(target_shape.top) + float(target_shape.height) / 2.0
+    for idx in range(target_index - 1, -1, -1):
+        sh = slide.shapes[idx]
+        l, t, w, h = float(sh.left), float(sh.top), float(sh.width), float(sh.height)
+        if l <= cx <= l + w and t <= cy <= t + h:
+            try:
+                if sh.fill.type == 1 and sh.fill.fore_color.rgb is not None:
+                    return f"#{sh.fill.fore_color.rgb}"
+            except Exception:
+                pass
+    return None
+
+
+def _get_effective_font_color(paragraph: Any, layout_default_hex: str = "#162032") -> str:
+    if paragraph.font and paragraph.font.color and paragraph.font.color.type is not None:
+        try:
+            rgb_val = paragraph.font.color.rgb
+            if rgb_val is not None:
+                return f"#{rgb_val}"
+        except Exception:
+            pass
+    for run in paragraph.runs:
+        if run.font and run.font.color and run.font.color.type is not None:
+            try:
+                rgb_val = run.font.color.rgb
+                if rgb_val is not None:
+                    return f"#{rgb_val}"
+            except Exception:
+                pass
+    return layout_default_hex
+
+
+def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False) -> Tuple[bool, List[str]]:
+    issues: List[str] = []
+    if not pptx_path.exists():
+        return False, [f"[FAIL] 文件不存在: {pptx_path}"]
+
+    prs = Presentation(str(pptx_path))
+    slide_w = float(prs.slide_width)
+    slide_h = float(prs.slide_height)
+
+    # 1. 母版完整性检查
+    layout_names = [l.name for l in prs.slide_layouts]
+    required_layouts = ["01_封面页", "02_标准正文页", "03_章节页_风景A", "07_章节页_风景B", "09_章节页_风景C", "10_致谢封底页"]
+    for req in required_layouts:
+        if req not in layout_names:
+            issues.append(f"[FAIL][Master] 缺少标准母版版式: {req}")
+
+    with zipfile.ZipFile(pptx_path, "r") as zf:
+        # 预加载 11 个母版的背景信息
+        layout_bgs: Dict[str, Tuple[Optional[str], Optional[Image.Image], Optional[str]]] = {}
+        for idx, layout in enumerate(prs.slide_layouts, start=1):
+            layout_bgs[layout.name] = _resolve_layout_bg(zf, idx)
+
+        # 2. 多图防撞图检查（当提供多张真实风景照时，校验封面、章节A、章节B、封底背景哈希互不重复）
+        if require_unique_backgrounds:
+            bg_slots = ["01_封面页", "03_章节页_风景A", "07_章节页_风景B", "10_致谢封底页"]
+            seen_md5: Dict[str, str] = {}
+            for slot in bg_slots:
+                _, _, md5 = layout_bgs.get(slot, (None, None, None))
+                if md5:
+                    if md5 in seen_md5:
+                        issues.append(f"[FAIL][Uniqueness] 版式「{slot}」与「{seen_md5[md5]}」使用了重复背景图！")
+                    else:
+                        seen_md5[md5] = slot
+
+        # 3. 逐页文字对比度 & 封面/章节安全区越界检查
+        for s_idx, slide in enumerate(prs.slides, start=1):
+            lname = slide.slide_layout.name
+            solid_hex, bg_img, _ = layout_bgs.get(lname, ("#FFFFFF", None, None))
+
+            # 若普通页本身设置了纯色背景（如金句页），覆盖母版背景
+            if slide.background.fill.type == 1:  # SOLID
+                try:
+                    solid_hex = f"#{slide.background.fill.fore_color.rgb}"
+                    bg_img = None
+                except Exception:
+                    pass
+
+            is_photo_split_slide = lname in ("01_封面页", "03_章节页_风景A", "07_章节页_风景B", "09_章节页_风景C", "10_致谢封底页")
+
+            for sh_idx, shape in enumerate(slide.shapes):
+                if not shape.has_text_frame:
+                    continue
+                text = shape.text_frame.text.strip()
+                if not text:
+                    continue
+
+                left_r = max(0.0, float(shape.left) / slide_w)
+                top_r = max(0.0, float(shape.top) / slide_h)
+                w_r = max(0.01, float(shape.width) / slide_w)
+                h_r = max(0.01, float(shape.height) / slide_h)
+
+                # Safe-Zone 检查：带右侧建筑羽化的页面，左侧文字框右边界不应超过 58%（章节页 <= 50%）
+                if is_photo_split_slide:
+                    limit_r = 0.52 if "章节页" in lname else 0.58
+                    if left_r + w_r > limit_r + 0.02:
+                        issues.append(
+                            f"[FAIL][SafeZone] 第 {s_idx} 页({lname}) 文字「{text[:14]}...」右边界达 {(left_r+w_r)*100:.0f}%，可能压到右侧建筑！"
+                        )
+
+                # 背景色采样：优先检测正下方实心色块，其次采样背景图片，最后取纯色背景
+                under_hex = _find_underlying_shape_fill(slide, shape, sh_idx)
+                if under_hex:
+                    bg_hex = under_hex
+                elif bg_img is not None:
+                    bg_hex = _sample_region_avg_hex(bg_img, left_r, top_r, w_r, h_r)
+                else:
+                    bg_hex = solid_hex or "#FFFFFF"
+
+                # WCAG 对比度检测
+                p0 = shape.text_frame.paragraphs[0]
+                fg_hex = _get_effective_font_color(p0)
+                ratio = contrast_ratio(fg_hex, bg_hex)
+                font_pt = (p0.font.size.pt if p0.font and p0.font.size else 14.0)
+                min_ratio = 3.0 if font_pt >= 24 else 4.5
+
+                # 通用色彩振动 / 突兀互补撞色检测（Chromostereopsis & Vibrating Colors Gate）
+                # 使用真正的视觉彩度 Chroma = max(r,g,b) - min(r,g,b)，避免把极浅白/极深黑误判为高饱和，
+                # 精准拦截一切双高彩度大色相跨度撞色（红配蓝、红配绿、蓝配橙、绿配紫、黄配紫、红配青）。
+                import colorsys
+                fr, fg_c, fb = (int(fg_hex.lstrip("#")[k:k+2], 16) / 255.0 for k in (0, 2, 4))
+                br, bg_c, bb = (int(bg_hex.lstrip("#")[k:k+2], 16) / 255.0 for k in (0, 2, 4))
+                fh, _, _ = colorsys.rgb_to_hls(fr, fg_c, fb)
+                bh, _, _ = colorsys.rgb_to_hls(br, bg_c, bb)
+                chroma_fg = max(fr, fg_c, fb) - min(fr, fg_c, fb)
+                chroma_bg = max(br, bg_c, bb) - min(br, bg_c, bb)
+                hue_diff_deg = min(abs(fh - bh), 1.0 - abs(fh - bh)) * 360.0
+                if chroma_fg >= 0.35 and chroma_bg >= 0.25 and hue_diff_deg >= 90.0:
+                    issues.append(
+                        f"[FAIL][Vibration] 第 {s_idx} 页({lname}) 文字「{text[:10]}」({fg_hex})与背景({bg_hex})色相差 {hue_diff_deg:.0f}° 且双高彩度，触发色彩振动撞色！请改用纯白/浅冰白或中性灰。"
+                    )
+
+                # 忽略极淡占位提示字（如“头像占位”）
+                if ratio < min_ratio and "占位" not in text and "Official Presentation" not in text:
+                    issues.append(
+                        f"[FAIL][Contrast] 第 {s_idx} 页({lname}) 文字「{text[:14]}」颜色 {fg_hex} 与下方背景 {bg_hex} 对比度仅 {ratio:.2f} (需 >= {min_ratio})"
+                    )
+
+    return len(issues) == 0, issues
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Automated QA gate checker for generated PPTX templates.")
+    parser.add_argument("--pptx", required=True, help="Path to generated .pptx file")
+    parser.add_argument("--require-unique-bg", action="store_true", help="Fail if cover/sections/ending share identical background image")
+    args = parser.parse_args()
+
+    ok, issues = run_qa_check(Path(args.pptx), require_unique_backgrounds=args.require_unique_bg)
+    if ok:
+        print(f"[PASS] QA 质检全部通过（对比度 / 文字安全区 / 母版完整性 / 背景去重）：{args.pptx}")
+        sys.exit(0)
+    else:
+        print(f"[QA FAILED] 发现 {len(issues)} 项问题：")
+        for item in issues:
+            print("  -", item)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

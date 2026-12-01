@@ -1,0 +1,522 @@
+"""
+真·幻灯片母版版式注入模块（v0.7）
+使用标准 ECMA-376 OpenXML 节点直接将封面、3套不同风景背景的章节页、
+5套带锁死校徽水印的正文页以及致谢封底页写入 .pptx 底层 Slide Layouts：
+- 01_封面页
+- 02_标准正文页
+- 03_章节页_风景A
+- 04_双栏正文页
+- 05_对比正文页
+- 06_自由图文正文页
+- 07_章节页_风景B
+- 08_图文混排正文页
+- 09_章节页_风景C
+- 10_致谢封底页
+- 11_纯净空白页
+
+用户在 PowerPoint / WPS 中点「新建幻灯片 ▾」即可直接选择任意风景章节页或正文页，
+且背景图、校徽与淡彩水印全部锁死在母版层，编辑文字时绝不会误拖误删。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Optional, Tuple
+
+from lxml import etree
+from PIL import Image
+from pptx.dml.color import RGBColor
+from pptx.enum.text import PP_ALIGN
+from pptx.util import Inches, Pt
+
+from color_engine import hex_to_rgb
+from layouts.primitives import (
+    CANVAS_LIGHT,
+    FONT_MAIN,
+    LINE_MUTED,
+    TEXT_MUTED,
+    RenderContext,
+)
+
+NS_P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+IDX_COVER = 0
+IDX_CONTENT_STANDARD = 1
+IDX_SECTION_A = 2
+IDX_CONTENT_TWO_COL = 3
+IDX_CONTENT_COMPARE = 4
+IDX_CONTENT_FREE = 5
+IDX_SECTION_B = 6
+IDX_CONTENT_CAPTION = 7
+IDX_SECTION_C = 8
+IDX_ENDING = 9
+IDX_BLANK = 10
+
+_EMU_PER_INCH = 914400
+
+
+def _emu(inches: float) -> str:
+    return str(int(round(inches * _EMU_PER_INCH)))
+
+
+def _rgb(hex_color: str) -> RGBColor:
+    return RGBColor(*hex_to_rgb(hex_color))
+
+
+def _next_shape_id(sp_tree: Any) -> str:
+    max_id = 100
+    for node in sp_tree.xpath(".//*[local-name()='cNvPr']"):
+        try:
+            val = int(node.get("id", "0"))
+            if val > max_id:
+                max_id = val
+        except ValueError:
+            pass
+    return str(max_id + 1)
+
+
+def _get_sp_tree(layout: Any) -> Any:
+    return layout._element.find(f"{{{NS_P}}}cSld/{{{NS_P}}}spTree")
+
+
+def _set_layout_name(layout: Any, name: str) -> None:
+    c_sld = layout._element.find(f"{{{NS_P}}}cSld")
+    if c_sld is not None:
+        c_sld.set("name", name)
+
+
+def _set_layout_solid_bg(layout: Any, hex_color: str) -> None:
+    c_sld = layout._element.find(f"{{{NS_P}}}cSld")
+    if c_sld is None:
+        return
+    for old_bg in c_sld.findall(f"{{{NS_P}}}bg"):
+        c_sld.remove(old_bg)
+
+    bg = etree.Element(f"{{{NS_P}}}bg")
+    bg_pr = etree.SubElement(bg, f"{{{NS_P}}}bgPr")
+    solid = etree.SubElement(bg_pr, f"{{{NS_A}}}solidFill")
+    etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=hex_color.lstrip("#").upper())
+    etree.SubElement(bg_pr, f"{{{NS_A}}}effectLst")
+    c_sld.insert(0, bg)
+
+
+def _set_layout_image_bg(layout: Any, img_path: Path) -> None:
+    c_sld = layout._element.find(f"{{{NS_P}}}cSld")
+    if c_sld is None or not img_path.exists():
+        return
+    for old_bg in c_sld.findall(f"{{{NS_P}}}bg"):
+        c_sld.remove(old_bg)
+
+    _, r_id = layout.part.get_or_add_image_part(str(img_path))
+
+    bg = etree.Element(f"{{{NS_P}}}bg")
+    bg_pr = etree.SubElement(bg, f"{{{NS_P}}}bgPr")
+    blip_fill = etree.SubElement(bg_pr, f"{{{NS_A}}}blipFill", dpi="0", rotWithShape="1")
+    etree.SubElement(blip_fill, f"{{{NS_A}}}blip", {f"{{{NS_R}}}embed": r_id})
+    stretch = etree.SubElement(blip_fill, f"{{{NS_A}}}stretch")
+    etree.SubElement(stretch, f"{{{NS_A}}}fillRect")
+    etree.SubElement(bg_pr, f"{{{NS_A}}}effectLst")
+    c_sld.insert(0, bg)
+
+
+def _add_layout_rect(layout: Any, left: float, top: float, width: float, height: float, color_hex: str, name: str = "Line") -> None:
+    sp_tree = _get_sp_tree(layout)
+    if sp_tree is None:
+        return
+    sid = _next_shape_id(sp_tree)
+    sp = etree.SubElement(sp_tree, f"{{{NS_P}}}sp")
+    nv = etree.SubElement(sp, f"{{{NS_P}}}nvSpPr")
+    etree.SubElement(nv, f"{{{NS_P}}}cNvPr", id=sid, name=f"{name}_{sid}")
+    etree.SubElement(nv, f"{{{NS_P}}}cNvSpPr")
+    etree.SubElement(nv, f"{{{NS_P}}}nvPr")
+
+    sp_pr = etree.SubElement(sp, f"{{{NS_P}}}spPr")
+    xfrm = etree.SubElement(sp_pr, f"{{{NS_A}}}xfrm")
+    etree.SubElement(xfrm, f"{{{NS_A}}}off", x=_emu(left), y=_emu(top))
+    etree.SubElement(xfrm, f"{{{NS_A}}}ext", cx=_emu(width), cy=_emu(height))
+    prst = etree.SubElement(sp_pr, f"{{{NS_A}}}prstGeom", prst="rect")
+    etree.SubElement(prst, f"{{{NS_A}}}avLst")
+    solid = etree.SubElement(sp_pr, f"{{{NS_A}}}solidFill")
+    etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
+    ln = etree.SubElement(sp_pr, f"{{{NS_A}}}ln")
+    etree.SubElement(ln, f"{{{NS_A}}}noFill")
+
+
+def _add_layout_picture(
+    layout: Any,
+    img_path: Path,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    name: str = "Pic",
+    insert_at_bottom: bool = False,
+) -> None:
+    sp_tree = _get_sp_tree(layout)
+    if sp_tree is None or not img_path.exists():
+        return
+    _, r_id = layout.part.get_or_add_image_part(str(img_path))
+    sid = _next_shape_id(sp_tree)
+
+    pic = etree.Element(f"{{{NS_P}}}pic")
+    nv = etree.SubElement(pic, f"{{{NS_P}}}nvPicPr")
+    etree.SubElement(nv, f"{{{NS_P}}}cNvPr", id=sid, name=f"{name}_{sid}")
+    c_nv_pic = etree.SubElement(nv, f"{{{NS_P}}}cNvPicPr")
+    etree.SubElement(c_nv_pic, f"{{{NS_A}}}picLocks", noChangeAspect="1")
+    etree.SubElement(nv, f"{{{NS_P}}}nvPr")
+
+    blip_fill = etree.SubElement(pic, f"{{{NS_P}}}blipFill")
+    etree.SubElement(blip_fill, f"{{{NS_A}}}blip", {f"{{{NS_R}}}embed": r_id})
+    stretch = etree.SubElement(blip_fill, f"{{{NS_A}}}stretch")
+    etree.SubElement(stretch, f"{{{NS_A}}}fillRect")
+
+    sp_pr = etree.SubElement(pic, f"{{{NS_P}}}spPr")
+    xfrm = etree.SubElement(sp_pr, f"{{{NS_A}}}xfrm")
+    etree.SubElement(xfrm, f"{{{NS_A}}}off", x=_emu(left), y=_emu(top))
+    etree.SubElement(xfrm, f"{{{NS_A}}}ext", cx=_emu(width), cy=_emu(height))
+    prst = etree.SubElement(sp_pr, f"{{{NS_A}}}prstGeom", prst="rect")
+    etree.SubElement(prst, f"{{{NS_A}}}avLst")
+
+    if insert_at_bottom:
+        # 插在 <p:grpSpPr> 之后，确保水印位于所有占位符最底层
+        sp_tree.insert(2, pic)
+    else:
+        sp_tree.append(pic)
+
+
+def _add_layout_picture_fit(
+    layout: Any,
+    img_path: Path,
+    left: float,
+    top: float,
+    max_w: float,
+    max_h: float,
+    name: str = "Pic",
+    insert_at_bottom: bool = False,
+) -> Tuple[float, float]:
+    with Image.open(img_path) as im:
+        iw, ih = im.size
+    aspect = iw / max(1, ih)
+    h = max_h
+    w = h * aspect
+    if w > max_w:
+        w = max_w
+        h = w / aspect
+    y_offset = (max_h - h) / 2.0
+    _add_layout_picture(layout, img_path, left, top + y_offset, w, h, name=name, insert_at_bottom=insert_at_bottom)
+    return w, h
+
+
+def _add_layout_text(
+    layout: Any,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    text: str,
+    font_size: int = 10,
+    color_hex: str = "#64748B",
+    bold: bool = False,
+) -> None:
+    sp_tree = _get_sp_tree(layout)
+    if sp_tree is None:
+        return
+    sid = _next_shape_id(sp_tree)
+    sp = etree.SubElement(sp_tree, f"{{{NS_P}}}sp")
+    nv = etree.SubElement(sp, f"{{{NS_P}}}nvSpPr")
+    etree.SubElement(nv, f"{{{NS_P}}}cNvPr", id=sid, name=f"Text_{sid}")
+    etree.SubElement(nv, f"{{{NS_P}}}cNvSpPr", txBox="1")
+    etree.SubElement(nv, f"{{{NS_P}}}nvPr")
+
+    sp_pr = etree.SubElement(sp, f"{{{NS_P}}}spPr")
+    xfrm = etree.SubElement(sp_pr, f"{{{NS_A}}}xfrm")
+    etree.SubElement(xfrm, f"{{{NS_A}}}off", x=_emu(left), y=_emu(top))
+    etree.SubElement(xfrm, f"{{{NS_A}}}ext", cx=_emu(width), cy=_emu(height))
+    prst = etree.SubElement(sp_pr, f"{{{NS_A}}}prstGeom", prst="rect")
+    etree.SubElement(prst, f"{{{NS_A}}}avLst")
+    etree.SubElement(sp_pr, f"{{{NS_A}}}noFill")
+
+    tx_body = etree.SubElement(sp, f"{{{NS_P}}}txBody")
+    etree.SubElement(tx_body, f"{{{NS_A}}}bodyPr", wrap="square", lIns="0", tIns="0", rIns="0", bIns="0")
+    etree.SubElement(tx_body, f"{{{NS_A}}}lstStyle")
+    p = etree.SubElement(tx_body, f"{{{NS_A}}}p")
+    r = etree.SubElement(p, f"{{{NS_A}}}r")
+    r_pr = etree.SubElement(r, f"{{{NS_A}}}rPr", lang="zh-CN", sz=str(font_size * 100), b="1" if bold else "0")
+    solid = etree.SubElement(r_pr, f"{{{NS_A}}}solidFill")
+    etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
+    etree.SubElement(r_pr, f"{{{NS_A}}}latin", typeface=FONT_MAIN)
+    etree.SubElement(r_pr, f"{{{NS_A}}}ea", typeface=FONT_MAIN)
+    t = etree.SubElement(r, f"{{{NS_A}}}t")
+    t.text = text
+
+
+def _add_layout_brand_header(layout: Any, ctx: RenderContext, left: float, top: float, height: float, compact: bool = False) -> None:
+    has_sec = bool(ctx.clean_secondary_logo and ctx.clean_secondary_logo.exists())
+    max_primary_w = (3.2 if has_sec else 3.8) if compact else (4.4 if has_sec else 5.8)
+
+    cursor_x = left
+    if ctx.clean_lockup and ctx.clean_lockup.exists():
+        w_used, _ = _add_layout_picture_fit(layout, ctx.clean_lockup, cursor_x, top, max_primary_w, height, name="Lockup")
+        cursor_x += w_used
+    else:
+        if ctx.clean_logo and ctx.clean_logo.exists():
+            lw, _ = _add_layout_picture_fit(layout, ctx.clean_logo, cursor_x, top, height * 1.4, height, name="Logo")
+            cursor_x += lw + (0.14 if compact else 0.20)
+
+        if ctx.clean_wordmark and ctx.clean_wordmark.exists():
+            if ctx.clean_logo and ctx.clean_logo.exists() and not compact:
+                _add_layout_rect(layout, cursor_x - 0.10, top + height * 0.14, 0.015, height * 0.72, LINE_MUTED)
+            wm_h = height * (0.76 if compact else 0.72)
+            wm_top = top + (height - wm_h) / 2.0
+            wm_w, _ = _add_layout_picture_fit(
+                layout, ctx.clean_wordmark, cursor_x, wm_top, max(1.4, max_primary_w - (cursor_x - left)), wm_h, name="Wordmark"
+            )
+            cursor_x += wm_w
+        else:
+            if compact:
+                _add_layout_text(layout, cursor_x, top + height * 0.22, 3.4, height * 0.6, ctx.full_org_display, font_size=10, color_hex=TEXT_MUTED, bold=True)
+                cursor_x += 2.6
+            else:
+                if ctx.clean_logo and ctx.clean_logo.exists():
+                    _add_layout_rect(layout, cursor_x - 0.10, top + height * 0.14, 0.015, height * 0.72, LINE_MUTED)
+                _add_layout_text(layout, cursor_x, top + height * 0.10, 3.8, 0.38, ctx.full_org_display, font_size=17, color_hex=ctx.colors["primary"], bold=True)
+                _add_layout_text(layout, cursor_x, top + height * 0.56, 3.8, 0.26, ctx.org_name_en, font_size=9, color_hex=TEXT_MUTED)
+                cursor_x += 3.6
+
+    # 右侧自动衔接联名第二 Logo（院徽 / 实验室 / 合作单位）
+    if has_sec and ctx.clean_secondary_logo is not None:
+        gap = 0.16 if compact else 0.24
+        _add_layout_rect(layout, cursor_x + gap * 0.48, top + height * 0.16, 0.015, height * 0.68, LINE_MUTED, name="CoLogoRule")
+        sec_h = height * (0.86 if compact else 0.88)
+        _add_layout_picture_fit(
+            layout, ctx.clean_secondary_logo, cursor_x + gap, top + (height - sec_h) / 2.0, sec_h * 1.4, sec_h, name="SecondaryLogo"
+        )
+
+
+def _clear_layout_placeholders(layout: Any, keep_indices: tuple[int, ...] = ()) -> None:
+    sp_tree = _get_sp_tree(layout)
+    if sp_tree is None:
+        return
+    for ph in list(layout.placeholders):
+        if ph.placeholder_format.idx not in keep_indices:
+            sp_tree.remove(ph._element)
+
+
+def _style_placeholder(
+    ph: Any,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    font_size: int,
+    color_hex: str,
+    bold: bool = False,
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+) -> None:
+    ph.left = Inches(left)
+    ph.top = Inches(top)
+    ph.width = Inches(width)
+    ph.height = Inches(height)
+
+    # 1. 同时写入底层 <a:lstStyle><a:lvl1pPr><a:defRPr>，确保用户新建幻灯片手动打字时天然继承正确颜色与字体
+    tx_body = ph._element.find(f"{{{NS_P}}}txBody")
+    if tx_body is not None:
+        lst_style = tx_body.find(f"{{{NS_A}}}lstStyle")
+        if lst_style is None:
+            lst_style = etree.Element(f"{{{NS_A}}}lstStyle")
+            tx_body.insert(1, lst_style)
+        for old in lst_style.findall(f"{{{NS_A}}}lvl1pPr"):
+            lst_style.remove(old)
+        algn_map = {PP_ALIGN.LEFT: "l", PP_ALIGN.CENTER: "ctr", PP_ALIGN.RIGHT: "r"}
+        lvl1 = etree.SubElement(lst_style, f"{{{NS_A}}}lvl1pPr", algn=algn_map.get(align, "l"))
+        def_rpr = etree.SubElement(
+            lvl1,
+            f"{{{NS_A}}}defRPr",
+            sz=str(font_size * 100),
+            b="1" if bold else "0",
+        )
+        solid = etree.SubElement(def_rpr, f"{{{NS_A}}}solidFill")
+        etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
+        etree.SubElement(def_rpr, f"{{{NS_A}}}latin", typeface=FONT_MAIN)
+        etree.SubElement(def_rpr, f"{{{NS_A}}}ea", typeface=FONT_MAIN)
+
+    # 2. 同步设置现有段落属性
+    if ph.has_text_frame and ph.text_frame.paragraphs:
+        p = ph.text_frame.paragraphs[0]
+        p.alignment = align
+        p.font.name = FONT_MAIN
+        p.font.size = Pt(font_size)
+        p.font.bold = bold
+        p.font.color.rgb = _rgb(color_hex)
+
+
+def _decorate_content_layout_chrome(layout: Any, ctx: RenderContext) -> None:
+    sk = ctx.active_skin
+    _set_layout_solid_bg(layout, sk.canvas_bg)
+    if ctx.motif_overlay and ctx.motif_overlay.exists():
+        # 若为 16:9 全屏程序纹样则铺满，若为自定义单图灵魂符号（如专属植物/建筑线稿）则等比安放于左下角清晰可见（绝不拉伸变形）
+        with Image.open(ctx.motif_overlay) as m_im:
+            mw, mh = m_im.size
+        if mw >= 1600 and abs((mw / max(1, mh)) - (16 / 9)) < 0.08:
+            _add_layout_picture(layout, ctx.motif_overlay, 0.0, 0.0, 13.333, 7.5, name="MotifOverlay", insert_at_bottom=True)
+        else:
+            _add_layout_picture_fit(layout, ctx.motif_overlay, 0.15, 4.35, 3.6, 2.75, name="CustomMotifCorner", insert_at_bottom=True)
+    wm_img = ctx.watermark_white if sk.is_dark else ctx.watermark_logo
+    if wm_img and wm_img.exists():
+        _add_layout_picture_fit(layout, wm_img, 10.55, 4.65, 3.6, 3.6, name="Watermark", insert_at_bottom=True)
+
+    _add_layout_rect(layout, 0, 0, 13.333, sk.top_bar_height, sk.highlight_primary if sk.is_dark else ctx.colors["primary"], name="TopBar")
+    if sk.double_top_rule:
+        _add_layout_rect(layout, 0, sk.top_bar_height + 0.025, 13.333, 0.018, sk.gold_rule_hex, name="GovGoldRule")
+    _add_layout_brand_header(layout, ctx, left=0.75, top=0.22, height=0.40, compact=True)
+    _add_layout_rect(layout, 0.75, 0.74, 11.83, 0.01, sk.line_muted, name="HeaderRule")
+    _add_layout_rect(layout, 0.75, 6.95, 11.83, 0.01, sk.line_muted, name="FooterRule")
+    _add_layout_text(layout, 0.75, 7.04, 7.6, 0.26, f"{ctx.full_org_display}  ·  Official Presentation Template", font_size=9, color_hex=sk.text_muted)
+
+
+def _configure_section_layout(layout: Any, ctx: RenderContext, name: str, bg_img: Optional[Path]) -> None:
+    _set_layout_name(layout, name)
+    if bg_img and bg_img.exists():
+        _set_layout_image_bg(layout, bg_img)
+    else:
+        _set_layout_solid_bg(layout, ctx.colors["primary"])
+
+    if ctx.watermark_white and ctx.watermark_white.exists():
+        _add_layout_picture_fit(layout, ctx.watermark_white, -0.6, -0.6, 3.2, 3.2, name="WhiteWatermark", insert_at_bottom=True)
+
+    _add_layout_rect(layout, 0.90, 3.55, 0.95, 0.05, ctx.colors["accent"], name="SectionAccentLine")
+    _clear_layout_placeholders(layout, keep_indices=(0, 1))
+    for ph in layout.placeholders:
+        if ph.placeholder_format.idx == 0:
+            # 宽度收紧至 5.2 英寸，确保所有白色主标题都稳稳落在左侧纯净深色区域，绝不压到右侧建筑上
+            _style_placeholder(ph, 0.90, 3.82, 5.20, 1.35, font_size=34, color_hex="#FFFFFF", bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.90, 5.30, 5.20, 0.55, font_size=12, color_hex="#CBD5E1", bold=False)
+
+
+def setup_master_layouts(ctx: RenderContext) -> None:
+    """一次性改造 Presentation 底层的 11 个原生 Slide Layouts。"""
+    sk = ctx.active_skin
+    layouts = ctx.prs.slide_layouts
+
+    # 0. 01_封面页
+    l_cover = layouts[IDX_COVER]
+    _set_layout_name(l_cover, "01_封面页")
+    if ctx.cover_bg and ctx.cover_bg.exists():
+        _set_layout_image_bg(l_cover, ctx.cover_bg)
+    else:
+        _set_layout_solid_bg(l_cover, sk.canvas_bg)
+    _add_layout_rect(l_cover, 0, 0, 13.333, max(0.06, sk.top_bar_height), sk.highlight_primary if sk.is_dark else ctx.colors["primary"], name="CoverTopBar")
+    if sk.double_top_rule:
+        _add_layout_rect(l_cover, 0, max(0.06, sk.top_bar_height) + 0.025, 13.333, 0.02, sk.gold_rule_hex, name="CoverGovGoldRule")
+    _add_layout_brand_header(l_cover, ctx, left=0.85, top=0.72, height=0.92, compact=False)
+    if ctx.sub_org_name:
+        _add_layout_text(l_cover, 0.85, 1.76, 5.4, 0.30, ctx.sub_org_name, font_size=12, color_hex=sk.highlight_secondary, bold=True)
+    _add_layout_rect(l_cover, 0.85, 2.46, 0.75, 0.05, sk.highlight_accent, name="CoverAccentLine")
+    if ctx.motto:
+        _add_layout_text(l_cover, 1.74, 2.34, 4.4, 0.30, ctx.motto, font_size=11, color_hex=sk.highlight_primary, bold=True)
+    _add_layout_rect(l_cover, 0.85, 6.08, 5.2, 0.012, sk.line_muted, name="CoverMetaRule")
+    _clear_layout_placeholders(l_cover, keep_indices=(0, 1))
+    for ph in l_cover.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.85, 2.74, 6.5, 1.55, font_size=38, color_hex=sk.text_primary, bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.85, 4.48, 5.8, 0.65, font_size=14, color_hex=sk.text_muted)
+
+    # 1. 02_标准正文页
+    l_std = layouts[IDX_CONTENT_STANDARD]
+    _set_layout_name(l_std, "02_标准正文页")
+    _decorate_content_layout_chrome(l_std, ctx)
+    _clear_layout_placeholders(l_std, keep_indices=(0, 1))
+    for ph in l_std.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=sk.text_primary, bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.75, 1.78, 11.83, 4.88, font_size=15, color_hex=sk.text_body)
+
+    # 2/6/8. 三套不同风景背景的章节过渡页母版
+    sec_bgs = ctx.section_bgs or []
+    bg_a = sec_bgs[0] if len(sec_bgs) >= 1 else ctx.cover_bg
+    bg_b = sec_bgs[1] if len(sec_bgs) >= 2 else bg_a
+    bg_c = sec_bgs[2] if len(sec_bgs) >= 3 else (ctx.ending_bg or bg_b)
+
+    _configure_section_layout(layouts[IDX_SECTION_A], ctx, "03_章节页_风景A", bg_a)
+    _configure_section_layout(layouts[IDX_SECTION_B], ctx, "07_章节页_风景B", bg_b)
+    _configure_section_layout(layouts[IDX_SECTION_C], ctx, "09_章节页_风景C", bg_c)
+
+    # 3. 04_双栏正文页
+    l_two = layouts[IDX_CONTENT_TWO_COL]
+    _set_layout_name(l_two, "04_双栏正文页")
+    _decorate_content_layout_chrome(l_two, ctx)
+    _add_layout_rect(l_two, 6.66, 1.85, 0.012, 4.80, LINE_MUTED, name="MidRule")
+    _clear_layout_placeholders(l_two, keep_indices=(0, 1, 2))
+    for ph in l_two.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=ctx.colors["text_dark"], bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.75, 1.85, 5.55, 4.80, font_size=14, color_hex="#334155")
+        elif ph.placeholder_format.idx == 2:
+            _style_placeholder(ph, 7.03, 1.85, 5.55, 4.80, font_size=14, color_hex="#334155")
+
+    # 4. 05_对比正文页
+    l_cmp = layouts[IDX_CONTENT_COMPARE]
+    _set_layout_name(l_cmp, "05_对比正文页")
+    _decorate_content_layout_chrome(l_cmp, ctx)
+    _add_layout_rect(l_cmp, 0.75, 1.80, 5.55, 0.035, ctx.colors["primary"], name="CmpLeftBar")
+    _add_layout_rect(l_cmp, 7.03, 1.80, 5.55, 0.035, ctx.colors["accent"], name="CmpRightBar")
+    _clear_layout_placeholders(l_cmp, keep_indices=(0, 1, 2, 3, 4))
+    for ph in l_cmp.placeholders:
+        idx = ph.placeholder_format.idx
+        if idx == 0:
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=ctx.colors["text_dark"], bold=True)
+        elif idx == 1:
+            _style_placeholder(ph, 0.75, 1.92, 5.55, 0.42, font_size=16, color_hex=ctx.colors["primary"], bold=True)
+        elif idx == 2:
+            _style_placeholder(ph, 0.75, 2.45, 5.55, 4.20, font_size=13, color_hex="#334155")
+        elif idx == 3:
+            _style_placeholder(ph, 7.03, 1.92, 5.55, 0.42, font_size=16, color_hex=ctx.colors["accent"], bold=True)
+        elif idx == 4:
+            _style_placeholder(ph, 7.03, 2.45, 5.55, 4.20, font_size=13, color_hex="#334155")
+
+    # 5. 06_自由图文正文页
+    l_free = layouts[IDX_CONTENT_FREE]
+    _set_layout_name(l_free, "06_自由图文正文页")
+    _decorate_content_layout_chrome(l_free, ctx)
+    _clear_layout_placeholders(l_free, keep_indices=())
+
+    # 7. 08_图文混排正文页
+    l_cap = layouts[IDX_CONTENT_CAPTION]
+    _set_layout_name(l_cap, "08_图文混排正文页")
+    _decorate_content_layout_chrome(l_cap, ctx)
+    _clear_layout_placeholders(l_cap, keep_indices=(0, 1, 2))
+    for ph in l_cap.placeholders:
+        idx = ph.placeholder_format.idx
+        if idx == 0:
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=ctx.colors["text_dark"], bold=True)
+        elif idx == 1:
+            _style_placeholder(ph, 6.20, 1.85, 6.38, 4.80, font_size=13, color_hex=TEXT_MUTED)
+        elif idx == 2:
+            _style_placeholder(ph, 0.75, 1.85, 5.05, 4.80, font_size=13, color_hex="#334155")
+
+    # 9. 10_致谢封底页
+    l_end = layouts[IDX_ENDING]
+    _set_layout_name(l_end, "10_致谢封底页")
+    end_bg = ctx.ending_bg or ctx.cover_bg
+    if end_bg and end_bg.exists():
+        _set_layout_image_bg(l_end, end_bg)
+    else:
+        _set_layout_solid_bg(l_end, sk.canvas_bg)
+    _add_layout_rect(l_end, 0, 0, 13.333, max(0.06, sk.top_bar_height), sk.highlight_primary if sk.is_dark else ctx.colors["primary"], name="EndTopBar")
+    if sk.double_top_rule:
+        _add_layout_rect(l_end, 0, max(0.06, sk.top_bar_height) + 0.025, 13.333, 0.02, sk.gold_rule_hex, name="EndGovGoldRule")
+    _add_layout_brand_header(l_end, ctx, left=0.85, top=1.40, height=0.95, compact=False)
+    _add_layout_rect(l_end, 0.85, 4.65, 1.15, 0.045, sk.highlight_accent, name="EndAccentLine")
+    _clear_layout_placeholders(l_end, keep_indices=())
+
+    # 10. 11_纯净空白页
+    l_blank = layouts[IDX_BLANK]
+    _set_layout_name(l_blank, "11_纯净空白页")
+    _set_layout_solid_bg(l_blank, sk.canvas_bg)
+    _clear_layout_placeholders(l_blank, keep_indices=())

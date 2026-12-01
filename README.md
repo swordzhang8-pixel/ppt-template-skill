@@ -47,8 +47,9 @@ ppt-template-skill/
 │   └── skeletons/                # 空白高颜值母版骨架 (.pptx，不含第三方标识)
 ├── scripts/
 │   ├── color_engine.py           # 【色彩组】取色、行业映射、色板派生与对比度校验
-│   ├── image_processor.py        # 【图像组】16:9裁切、渐变蒙版、校徽去底/徽章化
-│   ├── ppt_builder.py            # 【引擎组】修改 theme1.xml 与母版/版式元素注入
+│   ├── image_processor.py        # 【图像组】16:9裁切、光影斜切蒙版、内页微纹理、校徽徽章化
+│   ├── ooxml_effects.py          # 【材质组】OOXML 柔和弥散投影、双色渐变、半透明玻璃拟态
+│   ├── ppt_builder.py            # 【引擎组】theme1.xml 换色 + 9版式设计师级渲染 + 原生图表
 │   └── preview_render.py         # 【质检组】LibreOffice 转 PNG 供视觉验收
 └── tests/
     └── mock_data/                # 虚构单位测试配置 (用于离线单测)
@@ -56,18 +57,19 @@ ppt-template-skill/
 
 ---
 
-## 内置 8 种标准机构汇报版式
+## 内置 9 种设计师级机构汇报版式（v0.2）
 
 | 序号 | 版式名称 | 适用场景与视觉特性 |
 | :---: | :--- | :--- |
-| 01 | **封面页（Cover）** | 16:9 建筑风景 + 左深右透主色渐变蒙版 + 校徽徽章 + 标题/汇报人 |
-| 02 | **目录页（TOC / Agenda）** | 主色左侧导航栏 + 强调色编号圆角目录卡片 |
-| 03 | **章节过渡页（Section Divider）** | 大号强调色章节编号 + 副风景蒙版背景 |
-| 04 | **标准正文页（Content）** | 浅色高对比底 + 顶部主题色带 + 右上角校徽保护区 + 页脚页码 |
-| 05 | **双栏对比 / 图文混排页（Two-Column）** | 左文右图对称卡片，适合方案对比与图文展示 |
-| 06 | **关键指标与数据页（KPI & Chart）** | 顶部 3 指标卡片 + 底部图表占位（自动继承 `theme1.xml` 主题色） |
-| 07 | **重点强调 / 金句页（Key Takeaway）** | 主色深底 + 极简大字核心结论 |
-| 08 | **致谢封底页（Ending）** | 呼应封面的建筑背景 + 居中校徽 + 致谢收尾 |
+| 01 | **封面页（Cover）** | 16:9 建筑斜切光影底图 + 玻璃拟态机构铭牌胶囊 + 大号标题与底部玻璃信息栏 |
+| 02 | **目录页（TOC / Agenda）** | 渐变主色左侧栏 + 右侧 2×2 Bento 悬浮阴影卡片与大号装饰编号 |
+| 03 | **章节过渡页（Section Divider）** | 建筑光影底图 + 巨幅强调色数字 + 玻璃拟态章节胶囊 |
+| 04 | **标准正文页（Action Title）** | 麦肯锡行动标题 + 内页微纹理底图 + 3 列柔和阴影悬浮卡片 |
+| 05 | **双栏对比 / 图文混排页（Two-Column）** | 左右悬浮阴影白卡 + 渐变顶栏 + 结构化要点与图文配图区 |
+| 06 | **关键指标与原生图表页（KPI & Chart）** | 顶部 3 张 Bento 指标卡 + 底部**真正可编辑的原生主题色柱状图** |
+| 07 | **阶段路线图 / 时间轴页（Roadmap）** | 横向渐变主轴 + 4 节点投影徽章 + 4 张里程碑悬浮卡片 |
+| 08 | **重点强调 / 金句页（Key Takeaway）** | 135° 双色渐变深底 + 中央半透明玻璃面板 + 核心结论大字 |
+| 09 | **致谢封底页（Ending）** | 呼应封面的建筑光影底图 + 居中微光玻璃框包裹校徽与致谢信息 |
 
 ---
 
@@ -118,8 +120,12 @@ python scripts/ppt_builder.py --config tests/mock_data/starlight_univ.json
 
 ## 致谢与灵感来源（Acknowledgements）
 
-本项目为独立编写的开源代码，但在架构设计、配色算法与版式保护区规范上受到以下优秀开源项目的启发，特此致谢：
+本项目为独立编写的开源代码，在架构设计、OOXML 视觉材质、配色算法与咨询级版式规范上受到以下优秀开源项目的启发，特此致谢：
 
+- [GongRzhe/Office-PowerPoint-MCP-Server](https://github.com/GongRzhe/Office-PowerPoint-MCP-Server) — 启发了通过底层 OOXML 注入柔和阴影（`a:outerShdw`）、线性渐变（`a:gradFill`）与半透明材质的视觉增强方案
+- [likaku/Mck-ppt-design-skill](https://github.com/likaku/Mck-ppt-design-skill) — 启发了麦肯锡咨询风行动标题（Action Title）、克制留白与结构化卡片排版体系
+- [billLiao/PPT-Design-Skill](https://github.com/billLiao/PPT-Design-Skill) — 启发了杂志风 / 瑞士网格（Swiss Grid）字号阶梯与设计令牌思路
+- [Ameyanagi/easypptx](https://github.com/Ameyanagi/easypptx) — 启发了网格化卡片与对称布局规范
 - [KeMezz/brand-pptx](https://github.com/KeMezz/brand-pptx) — 启发了 `theme.json` 数据契约与安全修改底层 OOXML 的工程思路
 - [op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill) — 启发了基于品牌/校徽主色进行明度与彩度安全收敛的配色策略
 - [topbat/ai-ppt-generator](https://github.com/topbat/ai-ppt-generator) — 启发了内页 Logo 与页脚安全保护区的排版理念
