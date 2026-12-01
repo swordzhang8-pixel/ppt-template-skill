@@ -101,10 +101,13 @@ def run_tests() -> None:
     )
     _verify_pptx(out_univ, colors_univ["primary"], expected_slides=23)
     pack_dir = out_univ.with_name(f"{out_univ.stem}_brand_pack")
-    for fname in ("brand.json", "style.json", "layouts.json", "AGENT_PROMPT.md"):
+    for fname in ("clean_master.pptx", "brand.json", "style.json", "layouts.json", "AGENT_PROMPT.md", "assets/logo_clean.png"):
         assert (pack_dir / fname).exists(), f"Missing brand pack file: {fname}"
+    clean_prs = Presentation(str(pack_dir / "clean_master.pptx"))
+    assert len(clean_prs.slides) == 0, f"clean_master.pptx 应为 0 页，实际 {len(clean_prs.slides)} 页"
+    assert len(clean_prs.slide_layouts) >= 11, "clean_master.pptx 应保留全部 11 套原生母版"
     assert out_univ.with_name(f"{out_univ.stem}_overview.png").exists(), "Missing 4xN thumbnail wall"
-    print(f"[PASS] Case 1 星辰大学 (23页含6套SVG图示, BrandPack+缩略图墙, 主色 {colors_univ['primary']}) -> {out_univ}")
+    print(f"[PASS] Case 1 星辰大学 (23页含6套SVG图示, BrandPack+0页clean_master+缩略图墙, 主色 {colors_univ['primary']}) -> {out_univ}")
 
     # Case 2: 青绿生态研究院（按环保行业规则自动推导生态绿配色）
     logo_eco, bg_eco = generate_synthetic_demo_assets(work_dir / "eco", "#1E6F43", "#62B87A")

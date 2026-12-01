@@ -43,7 +43,7 @@
 4. **出厂自带发布会级动态感（`pptx_motion.py`）**
    - 默认预设克制的 **Morph 平滑切换**（带 `<mc:AlternateContent>` 自动降级 `fade` 兼容旧版 PowerPoint/WPS），支持通过 `motion.animate_elements: true` 可选开启正文元素错峰淡入动画。
 5. **人机通用双生态资产（`brand_pack_exporter.py`）**
-   - 一次运行同时产出给**人类**直接编辑的真母版 `.pptx`，以及给 **AI 写稿 Agent** 直接读取的 `<name>_brand_pack/` 规范包（`brand.json`、`style.json`、`layouts.json`、`AGENT_PROMPT.md`）。
+   - 一次运行同时产出给**人类**直接编辑的真母版 `.pptx`，以及给 **AI 写稿 Agent（如 `ppt-master`）** 开箱即用的自包含 `<name>_brand_pack/` 规范包：内含 **0 页纯净空母版 `clean_master.pptx`**（零删页风险）、去背透明品牌资产 `assets/`、`brand.json`、`style.json`（含 `svg_palette` 与内容安全区）、`layouts.json`（含 `semantic_layout_map` 速查表）及 `AGENT_PROMPT.md`（含防暗黑隐身字与完稿动效/QA 闭环指南）。
 6. **国内免 VPN 极省 Token 采图 + 全景缩略图墙 + 6 项质检门禁**
    - `fetch_assets.py`：国内直连免 VPN 批量抓图 + 20 个水印图库域名黑名单 + 非本部实体黑名单 + MD5 去重 + **1 张带编号联系表（`contact_sheet.png`）** + 本地缓存复用 + 1 轮熔断机制，节省 80%+ 搜图 Token。
    - `thumbnail_wall.py`：每次生成自动拼出 `4×N` 全景缩略图总览墙 PNG。

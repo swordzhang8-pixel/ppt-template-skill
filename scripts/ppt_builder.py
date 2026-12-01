@@ -458,11 +458,11 @@ def build_template(config: Dict[str, Any]) -> Path:
                 patch_theme_xml(output_path, colors, theme_name=config["org_name"])
                 print(f"[OK] 已生成 {total_slides} 页咨询级机构 PPT 模板（含原生母版/SVG矢量图示/动效）并写入 theme1.xml：{output_path}")
 
-            # 导出人机通用 Brand/Style/Layout 双生态规范包
+            # 导出人机通用 Brand/Style/Layout 双生态规范包（含 0 页纯净 clean_master.pptx 与自包含 assets/）
             if config.get("export_brand_pack", True):
                 svg_list = list_svg_diagram_templates(SVG_DIAGRAM_DIR)
-                pack_dir = export_brand_pack(output_path, config, colors, skin, svg_list)
-                print(f"[OK] 已同步导出人机通用 Brand/Style/Layout 模板包：{pack_dir}")
+                pack_dir = export_brand_pack(output_path, config, colors, skin, svg_list, ctx=ctx)
+                print(f"[OK] 已同步导出人机通用 Brand/Style/Layout 模板包（含 clean_master.pptx）：{pack_dir}")
 
             # 生成 4×N 全景缩略图总览墙
             if config.get("generate_thumbnail_wall", True):
