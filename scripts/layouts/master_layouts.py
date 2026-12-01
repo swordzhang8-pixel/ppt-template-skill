@@ -320,20 +320,27 @@ def _style_placeholder(
     ph.width = Inches(width)
     ph.height = Inches(height)
 
-    # 1. 同时写入底层 <a:lstStyle><a:lvl1pPr..lvl3pPr><a:defRPr>，确保用户新建幻灯片手动打字/缩进多级列表时天然继承正确颜色与字体
+    # 1. 同时写入底层 <a:lstStyle><a:lvl1pPr..lvl9pPr><a:defRPr>，严格遵循 ECMA-376 XSD 顺序
+    # （defPPr?, lvl1pPr..lvl9pPr, extLst?），避免乱序导致 PowerPoint 打开报错，且确保任意层级列表均继承正确配色
     tx_body = ph._element.find(f"{{{NS_P}}}txBody")
     if tx_body is not None:
         lst_style = tx_body.find(f"{{{NS_A}}}lstStyle")
         if lst_style is None:
             lst_style = etree.Element(f"{{{NS_A}}}lstStyle")
             tx_body.insert(1, lst_style)
+        # 保留 defPPr（若存在）与 extLst（若存在），清空全部旧 lvl1pPr..lvl9pPr 后按 1..9 严格顺序重建
+        def_ppr = lst_style.find(f"{{{NS_A}}}defPPr")
+        ext_lst = lst_style.find(f"{{{NS_A}}}extLst")
+        for child in list(lst_style):
+            lst_style.remove(child)
+        if def_ppr is not None:
+            lst_style.append(def_ppr)
+
         algn_map = {PP_ALIGN.LEFT: "l", PP_ALIGN.CENTER: "ctr", PP_ALIGN.RIGHT: "r"}
-        for lvl_idx, size_delta in [(1, 0), (2, -2), (3, -3)]:
-            tag = f"{{{NS_A}}}lvl{lvl_idx}pPr"
-            for old in lst_style.findall(tag):
-                lst_style.remove(old)
-            lvl_el = etree.SubElement(lst_style, tag, algn=algn_map.get(align, "l"))
-            sz_pt = max(10, font_size + size_delta)
+        size_deltas = {1: 0, 2: -2, 3: -3, 4: -4, 5: -4, 6: -4, 7: -4, 8: -4, 9: -4}
+        for lvl_idx in range(1, 10):
+            lvl_el = etree.SubElement(lst_style, f"{{{NS_A}}}lvl{lvl_idx}pPr", algn=algn_map.get(align, "l"))
+            sz_pt = max(10, font_size + size_deltas[lvl_idx])
             def_rpr = etree.SubElement(
                 lvl_el,
                 f"{{{NS_A}}}defRPr",
@@ -344,6 +351,9 @@ def _style_placeholder(
             etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
             etree.SubElement(def_rpr, f"{{{NS_A}}}latin", typeface=FONT_MAIN)
             etree.SubElement(def_rpr, f"{{{NS_A}}}ea", typeface=FONT_MAIN)
+
+        if ext_lst is not None:
+            lst_style.append(ext_lst)
 
     # 2. 同步设置现有段落属性
     if ph.has_text_frame and ph.text_frame.paragraphs:
