@@ -1,0 +1,24 @@
+{
+  "org_name": "Starlight University",
+  "org_name_en": "STARLIGHT UNIVERSITY",
+  "org_type": "university",
+  "style": "academic",
+  "reference_template": {
+    "path": "path/to/your_favorite_template.pptx",
+    "mode": "rebrand_inplace"
+  },
+  "export_brand_pack": true,
+  "generate_thumbnail_wall": true,
+  "colors": {
+    "primary": "#163668",
+    "secondary": "#2E619E",
+    "accent": "#C99A3B",
+    "bg_light": "#F8FAFC",
+    "text_dark": "#0F172A",
+    "source": "vi_official"
+  },
+  "assets": {
+    "logo_path": "examples/starlight_university/assets/starlight_seal.png"
+  },
+  "output_path": "output/starlight_rebranded_template.pptx"
+}

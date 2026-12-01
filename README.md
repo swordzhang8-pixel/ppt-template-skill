@@ -19,6 +19,13 @@ An open-source **Agent Skill + deterministic Python rendering engine** that turn
 ### 3. Core Slide Highlights (Cinematic Galleries, KPI Splits, Native SVG Diagrams & `Ctrl+M` Master)
 ![Core Slide Highlights](docs/highlights_pages.png)
 
+### 4. Or Rebrand Your Own `.pptx` Template (Parallel Mode — Bring Any GitHub / Local Deck)
+![Rebrand Your Own Template](docs/rebrand_showcase.png)
+
+> Already have a favorite `.pptx` from GitHub or a designer? Instead of choosing one of the 5 built-in styles, pass it via `reference_template.path` (see [config_rebrand_example.json](./examples/starlight_university/config_rebrand_example.json)):
+> - **`rebrand_inplace` (Default)**: Preserves 100% of the original layouts, vector graphics, and charts while rewriting `theme1.xml`, smart-remapping hardcoded brand colors (protecting neutral text), injecting your auto-trimmed hollow seal, and exporting a 0-slide `clean_master.pptx`.
+> - **`style_extract`**: Analyzes the visual mood (dark/light & palette) of your reference deck and generates a fresh 23-slide / 14-slide native master deck in that aesthetic.
+
 <details>
 <summary>Expand to view full 23-slide & 14-slide overview thumbnail walls</summary>
 
@@ -36,12 +43,15 @@ An open-source **Agent Skill + deterministic Python rendering engine** that turn
 
 ## Key Features
 
-1. **5 Parallel Visual Styles + 6 Cinematic Color Tones**
-   - `academic` — Ivory editorial magazine style (23 slides, 11 native master layouts)
-   - `tech_dark` — Deep-space dark keynote style (23 slides, auto white seal recoloring)
-   - `formal_gov` — Formal crimson & gold double-rule style (23 slides)
-   - `eco_fresh` — Fresh botanical green style (23 slides)
-   - `cinematic` — **Full-bleed cinematic lookbook** (14 slides + native `Ctrl+M` content master) with 6 built-in tones (`cinematic_tone`: `auto` / `obsidian` / `navy` / `forest` / `crimson` / `ivory`).
+1. **Two Parallel Creation Paths — 5 Built-In Styles OR Your Own `.pptx` Template**
+   - **Path A · 5 Built-In Native Master Styles (+ 6 Cinematic Tones)**:
+     - `academic` — Ivory editorial magazine style (23 slides, 11 native master layouts)
+     - `tech_dark` — Deep-space dark keynote style (23 slides, auto white seal recoloring)
+     - `formal_gov` — Formal crimson & gold double-rule style (23 slides)
+     - `eco_fresh` — Fresh botanical green style (23 slides)
+     - `cinematic` — **Full-bleed cinematic lookbook** (14 slides + native `Ctrl+M` content master) with 6 built-in tones (`cinematic_tone`: `auto` / `obsidian` / `navy` / `forest` / `crimson` / `ivory`).
+   - **Path B · Rebrand Any Existing `.pptx` Template (`scripts/template_rebrander.py`)**:
+     - Pass any GitHub or local `.pptx` via `reference_template.path` to **rebrand in-place** (`rebrand_inplace`: keeps 100% of original layouts & charts while applying your institution's VI palette & seal) or **extract its visual style** (`style_extract`) to build a fresh native master deck.
 2. **True Native Slide Masters (`Slide Layouts`)**
    - Injects ECMA-376 OpenXML `<p:bg>`, locked logos/motto/cultural motifs, and 1–9 level `<a:lstStyle>` directly into `Slide Layouts`. Press **`Ctrl+M` / New Slide** in PowerPoint or WPS and your new slide automatically inherits the exact theme background, brand header, and high-contrast typography.
 3. **SVG-to-PPTX Consulting Diagram Compiler (`scripts/svg_to_pptx.py`)**
@@ -141,14 +151,18 @@ python -m venv .venv
 # 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Run the built-in Starlight University showcase examples (Academic 23-slide / Cinematic 14-slide)
+# 3. Path A: Run built-in Starlight University styles (Academic 23-slide / Cinematic 14-slide)
 python scripts/ppt_builder.py --config examples/starlight_university/config_academic.json
 python scripts/ppt_builder.py --config examples/starlight_university/config_cinematic_navy.json
 
-# 4. Run the 6-rule automated QA gate
+# 4. Path B: Rebrand your own GitHub / local .pptx template with your institution's VI colors & seal
+#    (edit reference_template.path in config_rebrand_example.json first)
+python scripts/ppt_builder.py --config examples/starlight_university/config_rebrand_example.json
+
+# 5. Run the 6-rule automated QA gate
 python scripts/qa_checker.py --pptx output/starlight_academic_23slides.pptx --require-unique-bg
 
-# 5. Run the full automated test suite
+# 6. Run the full automated test suite
 python tests/test_pipeline.py
 ```
 
