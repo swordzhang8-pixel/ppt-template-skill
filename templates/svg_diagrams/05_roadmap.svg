@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500">
+  <title>三阶段战略演进路线图</title>
+  <desc>适用于中长期规划、学科建设路线、产品演进蓝图与年度目标拆解</desc>
+
+  <!-- 顶部演进方向箭带 -->
+  <polygon points="30,44 375,44 405,74 375,104 30,104" fill="{{primary}}"/>
+  <text x="208" y="80" font-size="16" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="310">PHASE 1 · 夯基立柱（2026）</text>
+
+  <polygon points="415,44 765,44 795,74 765,104 415,104 445,74" fill="{{secondary}}"/>
+  <text x="605" y="80" font-size="16" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="310">PHASE 2 · 重点突破（2027）</text>
+
+  <polygon points="805,44 1145,44 1175,74 1145,104 805,104 835,74" fill="{{accent}}"/>
+  <text x="990" y="80" font-size="16" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="310">PHASE 3 · 生态引领（2028+）</text>
+
+  <!-- 3 张内容卡片 -->
+  <rect x="30" y="132" width="360" height="336" rx="8" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
+  <rect x="30" y="132" width="360" height="6" rx="2" fill="{{primary}}"/>
+  <text x="58" y="176" font-size="16" font-weight="bold" fill="{{text_primary}}" data-width="305">底层标准与能力基座</text>
+  <text x="58" y="218" font-size="13" fill="{{text_body}}" data-width="305">•  完成核心基础设施与标准数据仓构建</text>
+  <text x="58" y="262" font-size="13" fill="{{text_body}}" data-width="305">•  建立自动化质检与基线评测体系</text>
+  <text x="58" y="306" font-size="13" fill="{{text_body}}" data-width="305">•  跑通首批 3 个高价值示范场景闭环</text>
+  <rect x="58" y="384" width="304" height="56" rx="6" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="210" y="418" font-size="13" font-weight="bold" fill="{{primary}}" text-anchor="middle" data-width="280">关键里程碑：1.0 体系正式上线</text>
+
+  <rect x="420" y="132" width="360" height="336" rx="8" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
+  <rect x="420" y="132" width="360" height="6" rx="2" fill="{{secondary}}"/>
+  <text x="448" y="176" font-size="16" font-weight="bold" fill="{{text_primary}}" data-width="305">关键技术攻坚与规模复制</text>
+  <text x="448" y="218" font-size="13" fill="{{text_body}}" data-width="305">•  核心算法精度与效率迈入行业第一梯队</text>
+  <text x="448" y="262" font-size="13" fill="{{text_body}}" data-width="305">•  跨部门 / 跨课题组标准化协同推广</text>
+  <text x="448" y="306" font-size="13" fill="{{text_body}}" data-width="305">•  沉淀高水平代表作与核心知识产权矩阵</text>
+  <rect x="448" y="384" width="304" height="56" rx="6" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="600" y="418" font-size="13" font-weight="bold" fill="{{secondary}}" text-anchor="middle" data-width="280">关键里程碑：核心指标提升 30%+</text>
+
+  <rect x="810" y="132" width="360" height="336" rx="8" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
+  <rect x="810" y="132" width="360" height="6" rx="2" fill="{{accent}}"/>
+  <text x="838" y="176" font-size="16" font-weight="bold" fill="{{text_primary}}" data-width="305">开放生态与行业标杆引领</text>
+  <text x="838" y="218" font-size="13" fill="{{text_body}}" data-width="305">•  发布行业级开放标准与开源工具生态</text>
+  <text x="838" y="262" font-size="13" fill="{{text_body}}" data-width="305">•  打造人机协同的高效创新范式标杆</text>
+  <text x="838" y="306" font-size="13" fill="{{text_body}}" data-width="305">•  持续输出具有广泛社会与学术影响力成果</text>
+  <rect x="838" y="384" width="304" height="56" rx="6" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="990" y="418" font-size="13" font-weight="bold" fill="{{accent}}" text-anchor="middle" data-width="280">关键里程碑：形成持续领先壁垒</text>
+</svg>

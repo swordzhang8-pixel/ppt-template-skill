@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500">
+  <title>四层系统技术架构全景图</title>
+  <desc>适用于平台总体架构、科研技术路线、业务系统分层设计汇报</desc>
+
+  <!-- 右侧纵贯保障柱（安全与标准规范） -->
+  <rect x="1025" y="20" width="150" height="456" rx="8" fill="{{panel}}" stroke="{{accent}}" stroke-width="1.5"/>
+  <rect x="1025" y="20" width="150" height="44" rx="8" fill="{{accent}}"/>
+  <text x="1100" y="48" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="135">保障与治理体系</text>
+  <text x="1100" y="130" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="130">标准规范体系</text>
+  <text x="1100" y="154" font-size="11" fill="{{text_muted}}" text-anchor="middle" data-width="130">接口协议 / 质量门禁</text>
+  <line x1="1045" y1="190" x2="1155" y2="190" stroke="{{line}}" stroke-width="1"/>
+  <text x="1100" y="242" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="130">安全合规审计</text>
+  <text x="1100" y="266" font-size="11" fill="{{text_muted}}" text-anchor="middle" data-width="130">权限隔离 / 隐私脱敏</text>
+  <line x1="1045" y1="304" x2="1155" y2="304" stroke="{{line}}" stroke-width="1"/>
+  <text x="1100" y="362" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="130">自动化运维</text>
+  <text x="1100" y="386" font-size="11" fill="{{text_muted}}" text-anchor="middle" data-width="130">实时监控 / 弹性伸缩</text>
+
+  <!-- 第 1 层：应用服务层 -->
+  <rect x="20" y="20" width="180" height="96" rx="6" fill="{{primary}}"/>
+  <text x="110" y="64" font-size="15" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="160">应用服务层</text>
+  <text x="110" y="88" font-size="11" fill="{{white}}" text-anchor="middle" data-width="160">APPLICATION</text>
+  <rect x="216" y="20" width="790" height="96" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <rect x="234" y="38" width="236" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="352" y="74" font-size="14" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="215">决策驾驶舱与可视化</text>
+  <rect x="492" y="38" width="236" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="610" y="74" font-size="14" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="215">科研协同与业务工作台</text>
+  <rect x="750" y="38" width="236" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="868" y="74" font-size="14" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="215">开放 API 与生态插件</text>
+
+  <!-- 第 2 层：核心引擎层 -->
+  <rect x="20" y="140" width="180" height="96" rx="6" fill="{{primary}}" fill-opacity="0.85"/>
+  <text x="110" y="184" font-size="15" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="160">核心引擎层</text>
+  <text x="110" y="208" font-size="11" fill="{{white}}" text-anchor="middle" data-width="160">CORE ENGINE</text>
+  <rect x="216" y="140" width="790" height="96" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <rect x="234" y="158" width="174" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="321" y="194" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="160">智能分析模型</text>
+  <rect x="424" y="158" width="174" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="511" y="194" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="160">规则推理调度</text>
+  <rect x="614" y="158" width="174" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="701" y="194" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="160">自动化渲染引擎</text>
+  <rect x="804" y="158" width="182" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="895" y="194" font-size="13" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="165">质量评测闭环</text>
+
+  <!-- 第 3 层：数据中台层 -->
+  <rect x="20" y="260" width="180" height="96" rx="6" fill="{{secondary}}"/>
+  <text x="110" y="304" font-size="15" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="160">数据中台层</text>
+  <text x="110" y="328" font-size="11" fill="{{white}}" text-anchor="middle" data-width="160">DATA PLATFORM</text>
+  <rect x="216" y="260" width="790" height="96" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <rect x="234" y="278" width="236" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="352" y="314" font-size="14" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="215">多源异构数据湖</text>
+  <rect x="492" y="278" width="236" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="610" y="314" font-size="14" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="215">特征库与知识图谱</text>
+  <rect x="750" y="278" width="236" height="60" rx="5" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="868" y="314" font-size="14" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="215">流批一体计算总线</text>
+
+  <!-- 第 4 层：基础设施层 -->
+  <rect x="20" y="380" width="180" height="96" rx="6" fill="{{secondary}}" fill-opacity="0.80"/>
+  <text x="110" y="424" font-size="15" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="160">基础设施层</text>
+  <text x="110" y="448" font-size="11" fill="{{white}}" text-anchor="middle" data-width="160">INFRASTRUCTURE</text>
+  <rect x="216" y="380" width="790" height="96" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="611" y="424" font-size="15" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="720">云原生算力集群  ·  分布式高速存储  ·  边缘感知终端  ·  高可靠专网</text>
+  <text x="611" y="452" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="720">支持本地私有化部署与弹性混合云扩展</text>
+</svg>

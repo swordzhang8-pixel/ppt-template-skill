@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500">
+  <title>漏斗转化与逐级筛选模型</title>
+  <desc>适用于样本筛选、指标收敛、业务转化与多阶段评审漏斗分析</desc>
+
+  <!-- 5 层等腰梯形漏斗（100% 原生可编辑多边形） -->
+  <polygon points="80,28 600,28 564,104 116,104" fill="{{primary}}" fill-opacity="0.96"/>
+  <polygon points="122,116 558,116 522,192 158,192" fill="{{primary}}" fill-opacity="0.80"/>
+  <polygon points="164,204 516,204 480,280 200,280" fill="{{secondary}}" fill-opacity="0.92"/>
+  <polygon points="206,292 474,292 438,368 242,368" fill="{{secondary}}" fill-opacity="0.76"/>
+  <polygon points="248,380 432,380 398,456 282,456" fill="{{accent}}" fill-opacity="0.95"/>
+
+  <!-- 漏斗内部白色标签 -->
+  <text x="340" y="72" font-size="18" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="260">STAGE 01 · 全量池 100%</text>
+  <text x="340" y="160" font-size="18" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="240">STAGE 02 · 初筛 68%</text>
+  <text x="340" y="248" font-size="18" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="220">STAGE 03 · 复核 42%</text>
+  <text x="340" y="336" font-size="17" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="200">STAGE 04 · 验证 21%</text>
+  <text x="340" y="424" font-size="16" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="150">FINAL · 9.5%</text>
+
+  <!-- 右侧水平引导线与说明卡片 -->
+  <line x1="600" y1="66" x2="660" y2="66" stroke="{{line}}" stroke-width="1.5"/>
+  <rect x="660" y="32" width="490" height="68" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="684" y="60" font-size="15" font-weight="bold" fill="{{text_primary}}" text-anchor="start" data-width="440">原始数据采集与全域候选池构建</text>
+  <text x="684" y="84" font-size="12" fill="{{text_muted}}" text-anchor="start" data-width="440">覆盖多源标准输入，完成基础格式校验与去重入库</text>
+
+  <line x1="558" y1="154" x2="660" y2="154" stroke="{{line}}" stroke-width="1.5"/>
+  <rect x="660" y="120" width="490" height="68" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="684" y="148" font-size="15" font-weight="bold" fill="{{text_primary}}" text-anchor="start" data-width="440">规则过滤与核心特征初筛</text>
+  <text x="684" y="172" font-size="12" fill="{{text_muted}}" text-anchor="start" data-width="440">剔除噪声样本与低置信度条目，保留高价值核心子集</text>
+
+  <line x1="516" y1="242" x2="660" y2="242" stroke="{{line}}" stroke-width="1.5"/>
+  <rect x="660" y="208" width="490" height="68" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="684" y="236" font-size="15" font-weight="bold" fill="{{text_primary}}" text-anchor="start" data-width="440">多维指标量化评估与专家复核</text>
+  <text x="684" y="260" font-size="12" fill="{{text_muted}}" text-anchor="start" data-width="440">综合准确度、时效性与成本收益进行加权打分排序</text>
+
+  <line x1="474" y1="330" x2="660" y2="330" stroke="{{line}}" stroke-width="1.5"/>
+  <rect x="660" y="296" width="490" height="68" rx="6" fill="{{panel}}" stroke="{{line}}" stroke-width="1"/>
+  <text x="684" y="324" font-size="15" font-weight="bold" fill="{{text_primary}}" text-anchor="start" data-width="440">小范围试点验证与压力测试</text>
+  <text x="684" y="348" font-size="12" fill="{{text_muted}}" text-anchor="start" data-width="440">在真实业务或实验边界条件下验证稳定性与可复现性</text>
+
+  <line x1="432" y1="418" x2="660" y2="418" stroke="{{accent}}" stroke-width="2"/>
+  <rect x="660" y="384" width="490" height="68" rx="6" fill="{{panel}}" stroke="{{accent}}" stroke-width="1.4"/>
+  <text x="684" y="412" font-size="15" font-weight="bold" fill="{{accent}}" text-anchor="start" data-width="440">高价值标杆成果正式落地交付</text>
+  <text x="684" y="436" font-size="12" fill="{{text_body}}" text-anchor="start" data-width="440">沉淀标准化方法论与可复用资产，驱动持续增长</text>
+</svg>

@@ -31,6 +31,7 @@ PROJECT_ROOT = SCRIPTS_DIR.parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from brand_pack_exporter import export_brand_pack
 from color_engine import are_hues_harmonious, derive_palette, extract_logo_primary_color, resolve_colors, resolve_topic_color
 from image_processor import (
     add_subtle_darkmode_backing,
@@ -59,7 +60,7 @@ from layouts.diagram_slides import (
     build_swot_matrix_slide,
     build_timeline_slide,
 )
-from layouts.master_layouts import setup_master_layouts
+from layouts.master_layouts import IDX_CONTENT_FREE, setup_master_layouts
 from layouts.opening_closing import (
     build_cover_slide,
     build_ending_slide,
@@ -67,12 +68,16 @@ from layouts.opening_closing import (
     build_section_slide,
     build_toc_slide,
 )
-from layouts.primitives import FONT_MAIN, RenderContext
+from layouts.primitives import FONT_MAIN, RenderContext, add_editorial_frame
 from layouts.scenarios import get_scenario
 from layouts.skins import get_skin
+from pptx_motion import apply_deck_motion
+from svg_to_pptx import build_svg_palette, list_svg_diagram_templates, parse_svg_metadata, render_svg_to_slide
+from thumbnail_wall import generate_thumbnail_wall
 
 SCHEMA_PATH = PROJECT_ROOT / "schemas" / "theme_config.schema.json"
 SKELETON_DIR = PROJECT_ROOT / "assets" / "skeletons"
+SVG_DIAGRAM_DIR = PROJECT_ROOT / "templates" / "svg_diagrams"
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 
 
@@ -147,7 +152,12 @@ def patch_theme_xml(pptx_path: Path, colors: Dict[str, str], theme_name: str = "
     shutil.move(str(tmp_zip), str(pptx_path))
 
 
-def _generate_17_slide_deck(ctx: RenderContext, output_path: Path) -> None:
+def _generate_standard_deck(
+    ctx: RenderContext,
+    output_path: Path,
+    include_svg_diagrams: bool = True,
+    motion_cfg: Optional[Dict[str, Any]] = None,
+) -> int:
     setup_master_layouts(ctx)
     sc = ctx.active_scenario
 
@@ -185,12 +195,27 @@ def _generate_17_slide_deck(ctx: RenderContext, output_path: Path) -> None:
     build_hub_spoke_slide(ctx, page_num=13)
     build_executive_table_slide(ctx, page_num=14)
 
-    # 板块四：数据可视化与收尾 (15-17)
-    build_kpi_chart_slide(ctx, page_num=15)
+    # 板块三扩展：咨询级 SVG 矢量图示原型库（漏斗/甘特/系统架构/鱼骨/路线图/四维环图 -> 100% 原生可编辑形状）
+    next_page = 15
+    if include_svg_diagrams:
+        svg_files = list_svg_diagram_templates(SVG_DIAGRAM_DIR)
+        svg_pal = build_svg_palette(ctx.colors, ctx.active_skin)
+        free_layout = ctx.prs.slide_layouts[IDX_CONTENT_FREE]
+        for svg_path in svg_files:
+            title_t, desc_t = parse_svg_metadata(svg_path)
+            s_svg = ctx.prs.slides.add_slide(free_layout)
+            add_editorial_frame(s_svg, ctx, "CONSULTING DIAGRAM", title_t, desc_t, page_num=next_page)
+            render_svg_to_slide(s_svg, svg_path, svg_pal, left=0.75, top=1.78, width=11.83, height=4.85)
+            next_page += 1
+
+    # 板块四：数据可视化与收尾
+    build_kpi_chart_slide(ctx, page_num=next_page)
     build_quote_slide(ctx)
     build_ending_slide(ctx)
 
+    apply_deck_motion(ctx.prs, motion_cfg or {"enabled": True, "transition": "morph", "animate_elements": False})
     ctx.prs.save(str(output_path))
+    return len(ctx.prs.slides)
 
 
 def build_template(config: Dict[str, Any]) -> Path:
@@ -422,14 +447,27 @@ def build_template(config: Dict[str, Any]) -> Path:
                 ending_bg=ending_bg_ready,
                 gallery_photos=gallery_photos_ready,
             )
+            motion_cfg = config.get("motion", {"enabled": True, "transition": "morph", "animate_elements": False})
+            include_svg = bool(config.get("include_svg_diagrams", True))
             if style == "cinematic":
-                build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone)
+                build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone, motion_cfg=motion_cfg)
                 patch_theme_xml(output_path, colors, theme_name=config["org_name"])
-                print(f"[OK] 已生成 14 页电影级全出血画册风 PPT 模板（基调: {cinematic_tone}，含原生电影正文母版）并写入 theme1.xml：{output_path}")
+                print(f"[OK] 已生成 14 页电影级全出血画册风 PPT 模板（基调: {cinematic_tone}，含原生电影正文母版与动效）并写入 theme1.xml：{output_path}")
             else:
-                _generate_17_slide_deck(ctx, output_path)
+                total_slides = _generate_standard_deck(ctx, output_path, include_svg_diagrams=include_svg, motion_cfg=motion_cfg)
                 patch_theme_xml(output_path, colors, theme_name=config["org_name"])
-                print(f"[OK] 已生成 17 页多图轮换无框杂志风 PPT 模板并写入 theme1.xml：{output_path}")
+                print(f"[OK] 已生成 {total_slides} 页咨询级机构 PPT 模板（含原生母版/SVG矢量图示/动效）并写入 theme1.xml：{output_path}")
+
+            # 导出人机通用 Brand/Style/Layout 双生态规范包
+            if config.get("export_brand_pack", True):
+                svg_list = list_svg_diagram_templates(SVG_DIAGRAM_DIR)
+                pack_dir = export_brand_pack(output_path, config, colors, skin, svg_list)
+                print(f"[OK] 已同步导出人机通用 Brand/Style/Layout 模板包：{pack_dir}")
+
+            # 生成 4×N 全景缩略图总览墙
+            if config.get("generate_thumbnail_wall", True):
+                wall_path = generate_thumbnail_wall(output_path)
+                print(f"[OK] 已生成 4xN 全景缩略图总览墙：{wall_path}")
 
     return output_path
 

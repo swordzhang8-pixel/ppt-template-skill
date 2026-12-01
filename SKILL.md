@@ -76,12 +76,17 @@ description: >-
 
 将最终参数写入 `./workspace/<org_slug>/theme_config.json`，并确保符合 `schemas/theme_config.schema.json`。
 
-## Step 4: 调用确定性脚本生成模板
+## Step 4: 调用确定性脚本生成模板（v2.0 四大核心引擎联动）
 
 执行底层渲染管道：
 ```bash
 python scripts/ppt_builder.py --config ./workspace/<org_slug>/theme_config.json
 ```
+引擎将一次自动完成 4 大高级交付：
+1. **咨询级 SVG 矢量图示编译（`scripts/svg_to_pptx.py` + `templates/svg_diagrams/`）**：自动将漏斗图、甘特图、四层系统架构图、因果鱼骨图、三阶段战略路线图、四维环图等带 `{{primary}}` / `{{accent}}` 占位符的 SVG 原型实时注入机构色板，编译为 100% 原生可编辑 PowerPoint 矢量形状（标准风格自动扩展至 23+ 页，后续只需往 `templates/svg_diagrams/` 新增 `.svg` 即可无限扩充至 30–50 页）。
+2. **出厂预设动态感（`scripts/pptx_motion.py`）**：默认在封面 → 目录 → 章节/正文页注入克制平滑的 **Morph** 翻页转场（内置 `<mc:AlternateContent>` 自动降级 `fade` 兼容旧版 PowerPoint/WPS），并支持通过 `motion.animate_elements: true` 可选开启正文元素错峰淡入动画。
+3. **人机通用双生态模板包（`scripts/brand_pack_exporter.py`）**：除生成人类可编辑的真母版 `.pptx` 外，同步产出 `<output_stem>_brand_pack/`（含 `brand.json`、`style.json`、`layouts.json`、`AGENT_PROMPT.md`），让任意 AI 写稿 Agent 都能直接加载这套机构规范生成内容。
+4. **4×N 全景缩略图总览墙（`scripts/thumbnail_wall.py`）**：自动输出 `<output_stem>_overview.png` 全页缩略图总览墙，便于快速验收预览与展示。
 
 ## Step 5: 强制自动化质检与视觉闭环（不可跳过）
 
@@ -89,11 +94,13 @@ python scripts/ppt_builder.py --config ./workspace/<org_slug>/theme_config.json
 ```bash
 python scripts/qa_checker.py --pptx <output_path> --require-unique-bg
 ```
-脚本会自动执行以下 4 项硬性检测：
+脚本会自动执行以下 6 项硬性检测：
 1. **实际背景像素采样 WCAG 对比度检测**：逐页采样每个文本框正下方的背景色（含羽化照片区域），拦截一切“深底黑字”“浅底白字”或深蓝撞大红等可读性缺陷；
 2. **安全区边界检测**：校验封面与章节页的文字框右边界，防止文字越界冲入右侧建筑主体；
-3. **母版完整性检测**：确认 11 套原生 `Slide Layouts`（含 3 套不同风景章节页、5 套正文页）全部写入成功；
-4. **多图 MD5 防撞图检测**：确认封面、第一章、第二章、封底的背景图 100% 互不重复。
+3. **母版完整性检测**：确认 11 套原生 `Slide Layouts`（含 3 套不同风景章节页、5 套正文页，或电影风原生正文母版）全部写入成功；
+4. **多图 MD5 防撞图检测**：确认封面、第一章、第二章、封底的背景图 100% 互不重复；
+5. **元素碰撞 / 文本框重叠检测（Collision Gate）**：拦截同页任意两个含文字区域的实质性重叠碰撞；
+6. **OpenXML XSD 完整性检测**：校验 `<a:lstStyle>` 层级严格递增与整数 `sz` 属性，彻底杜绝 PowerPoint 修复弹窗。
 
 若 `qa_checker.py` 返回任何 `[FAIL]`，Agent 必须根据诊断输出自动调整配色、文字换行宽度或替换重复图片后重跑，**直到全部 `[PASS]` 才允许交付给用户**。
 

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500">
+  <title>项目里程碑与进度排期甘特图</title>
+  <desc>适用于课题申报、研发排期、工程交付与年度工作计划推进</desc>
+
+  <!-- 外框面板与表头 -->
+  <rect x="20" y="20" width="1160" height="456" rx="8" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
+  <rect x="20" y="20" width="1160" height="54" rx="8" fill="{{primary}}"/>
+  <text x="50" y="54" font-size="15" font-weight="bold" fill="{{white}}" text-anchor="start" data-width="220">核心工作包 / 阶段任务</text>
+  <text x="390" y="54" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="180">Q1 · 启动调研</text>
+  <text x="605" y="54" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="180">Q2 · 核心攻关</text>
+  <text x="820" y="54" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="180">Q3 · 联调验证</text>
+  <text x="1045" y="54" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="180">Q4 · 验收推广</text>
+
+  <!-- 纵向季度分割线 -->
+  <line x1="290" y1="74" x2="290" y2="476" stroke="{{line}}" stroke-width="1"/>
+  <line x1="500" y1="74" x2="500" y2="476" stroke="{{line}}" stroke-width="1"/>
+  <line x1="715" y1="74" x2="715" y2="476" stroke="{{line}}" stroke-width="1"/>
+  <line x1="930" y1="74" x2="930" y2="476" stroke="{{line}}" stroke-width="1"/>
+
+  <!-- 横向任务分隔线 -->
+  <line x1="20" y1="154" x2="1180" y2="154" stroke="{{line}}" stroke-width="1"/>
+  <line x1="20" y1="234" x2="1180" y2="234" stroke="{{line}}" stroke-width="1"/>
+  <line x1="20" y1="314" x2="1180" y2="314" stroke="{{line}}" stroke-width="1"/>
+  <line x1="20" y1="394" x2="1180" y2="394" stroke="{{line}}" stroke-width="1"/>
+
+  <!-- 5 条任务名称与进度条 -->
+  <text x="48" y="114" font-size="14" font-weight="bold" fill="{{text_primary}}" data-width="225">01 需求调研与方案定型</text>
+  <text x="48" y="136" font-size="11" fill="{{text_muted}}" data-width="225">基线梳理 · 指标确认</text>
+  <rect x="308" y="96" width="235" height="36" rx="6" fill="{{primary}}"/>
+  <text x="425" y="120" font-size="12" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="210">W1–W12 · 完成评审</text>
+
+  <text x="48" y="194" font-size="14" font-weight="bold" fill="{{text_primary}}" data-width="225">02 数据基座与平台搭建</text>
+  <text x="48" y="216" font-size="11" fill="{{text_muted}}" data-width="225">标准接口 · 清洗流水线</text>
+  <rect x="440" y="176" width="295" height="36" rx="6" fill="{{primary}}" fill-opacity="0.82"/>
+  <text x="587" y="200" font-size="12" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="260">W8–W24 · 架构上线</text>
+
+  <text x="48" y="274" font-size="14" font-weight="bold" fill="{{text_primary}}" data-width="225">03 核心算法与原型突破</text>
+  <text x="48" y="296" font-size="11" fill="{{text_muted}}" data-width="225">模型迭代 · 精度优化</text>
+  <rect x="560" y="256" width="340" height="36" rx="6" fill="{{secondary}}"/>
+  <text x="730" y="280" font-size="12" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="300">W14–W34 · 达标 96%+</text>
+
+  <text x="48" y="354" font-size="14" font-weight="bold" fill="{{text_primary}}" data-width="225">04 多场景试点与压测</text>
+  <text x="48" y="376" font-size="11" fill="{{text_muted}}" data-width="225">盲测验证 · 性能调优</text>
+  <rect x="750" y="336" width="270" height="36" rx="6" fill="{{secondary}}" fill-opacity="0.82"/>
+  <text x="885" y="360" font-size="12" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="240">W28–W42 · 试点验收</text>
+
+  <text x="48" y="434" font-size="14" font-weight="bold" fill="{{text_primary}}" data-width="225">05 总结结题与成果推广</text>
+  <text x="48" y="456" font-size="11" fill="{{text_muted}}" data-width="225">文档沉淀 · 规模部署</text>
+  <rect x="945" y="416" width="210" height="36" rx="6" fill="{{accent}}"/>
+  <text x="1050" y="440" font-size="12" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="190">W40–W52 · 正式交付</text>
+</svg>

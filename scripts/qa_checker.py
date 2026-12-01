@@ -227,6 +227,57 @@ def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False) -> T
                         f"[FAIL][Contrast] 第 {s_idx} 页({lname}) 文字「{text[:14]}」颜色 {fg_hex} 与下方背景 {bg_hex} 对比度仅 {ratio:.2f} (需 >= {min_ratio})"
                     )
 
+            # 5. 元素碰撞 / 文本框重叠检测（Text Bounding-Box Collision Gate）
+            text_boxes = []
+            for shape in slide.shapes:
+                if not shape.has_text_frame:
+                    continue
+                t_str = shape.text_frame.text.strip()
+                if not t_str:
+                    continue
+                l_in = shape.left / 914400.0
+                t_in = shape.top / 914400.0
+                r_in = (shape.left + shape.width) / 914400.0
+                b_in = (shape.top + shape.height) / 914400.0
+                if (r_in - l_in) > 0.05 and (b_in - t_in) > 0.05:
+                    text_boxes.append((l_in, t_in, r_in, b_in, t_str))
+
+            for i in range(len(text_boxes)):
+                l1, t1, r1, b1, s1 = text_boxes[i]
+                area1 = (r1 - l1) * (b1 - t1)
+                for j in range(i + 1, len(text_boxes)):
+                    l2, t2, r2, b2, s2 = text_boxes[j]
+                    iw = min(r1, r2) - max(l1, l2)
+                    ih = min(b1, b2) - max(t1, t2)
+                    if iw > 0.12 and ih > 0.12:
+                        area2 = (r2 - l2) * (b2 - t2)
+                        overlap_ratio = (iw * ih) / max(1e-6, min(area1, area2))
+                        if overlap_ratio >= 0.30:
+                            issues.append(
+                                f"[FAIL][Collision] 第 {s_idx} 页({lname}) 文本框重叠 ({overlap_ratio*100:.0f}%)：「{s1[:12]}」与「{s2[:12]}」发生文字碰撞"
+                            )
+
+        # 6. OpenXML XSD 完整性门禁（lstStyle 顺序 + 整数 sz 校验，防 PowerPoint 修复弹窗）
+        import re
+        from lxml import etree as _etree
+
+        valid_ls_order = ["defPPr"] + [f"lvl{k}pPr" for k in range(1, 10)] + ["extLst"]
+        for name in zf.namelist():
+            if not name.endswith(".xml"):
+                continue
+            raw_xml = zf.read(name).decode("utf-8", errors="ignore")
+            for bad_sz in re.findall(r'\bsz="([^"]*\.[0-9]+)"', raw_xml):
+                issues.append(f"[FAIL][OpenXML] {name} 存在非整数 sz=\"{bad_sz}\"，会导致 PowerPoint 打开报错")
+            try:
+                root = _etree.fromstring(raw_xml.encode("utf-8"))
+                for ls in root.xpath(".//*[local-name()='lstStyle']"):
+                    tags = [_etree.QName(c).localname for c in ls]
+                    idxs = [valid_ls_order.index(t) if t in valid_ls_order else -1 for t in tags]
+                    if -1 in idxs or idxs != sorted(idxs) or len(idxs) != len(set(idxs)):
+                        issues.append(f"[FAIL][OpenXML] {name} 的 <a:lstStyle> 子节点顺序非法: {tags}")
+            except Exception:
+                pass
+
     return len(issues) == 0, issues
 
 
@@ -238,7 +289,7 @@ def main() -> None:
 
     ok, issues = run_qa_check(Path(args.pptx), require_unique_backgrounds=args.require_unique_bg)
     if ok:
-        print(f"[PASS] QA 质检全部通过（对比度 / 文字安全区 / 母版完整性 / 背景去重）：{args.pptx}")
+        print(f"[PASS] QA 质检全部通过（对比度 / 碰撞重叠 / OpenXML 完整性 / 文字安全区 / 母版完整性 / 背景去重）：{args.pptx}")
         sys.exit(0)
     else:
         print(f"[QA FAILED] 发现 {len(issues)} 项问题：")

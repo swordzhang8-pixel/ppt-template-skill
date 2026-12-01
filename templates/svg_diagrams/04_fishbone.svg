@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500">
+  <title>因果分析鱼骨图（根因拆解）</title>
+  <desc>适用于问题归因、实验误差分析、质量改进与多因素机理研究</desc>
+
+  <!-- 主脊骨线与鱼头核心问题框 -->
+  <line x1="60" y1="250" x2="940" y2="250" stroke="{{primary}}" stroke-width="4"/>
+  <polygon points="940,190 1160,250 940,310" fill="{{accent}}"/>
+  <text x="1028" y="246" font-size="16" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="160">核心问题 /</text>
+  <text x="1028" y="270" font-size="16" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="160">目标结果</text>
+
+  <!-- 上排 3 根主骨 -->
+  <line x1="250" y1="250" x2="170" y2="70" stroke="{{primary}}" stroke-width="2.5"/>
+  <rect x="70" y="24" width="190" height="44" rx="6" fill="{{primary}}"/>
+  <text x="165" y="52" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="175">01 人员与组织</text>
+  <line x1="120" y1="120" x2="192" y2="120" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="112" y="125" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="105">跨部门协同机制</text>
+  <line x1="145" y1="175" x2="218" y2="175" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="137" y="180" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="120">专业能力梯队建设</text>
+
+  <line x1="540" y1="250" x2="460" y2="70" stroke="{{primary}}" stroke-width="2.5"/>
+  <rect x="360" y="24" width="190" height="44" rx="6" fill="{{primary}}"/>
+  <text x="455" y="52" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="175">02 方法与流程</text>
+  <line x1="400" y1="120" x2="482" y2="120" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="392" y="125" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">标准操作规范缺失</text>
+  <line x1="425" y1="175" x2="508" y2="175" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="417" y="180" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">验证反馈闭环偏慢</text>
+
+  <line x1="830" y1="250" x2="750" y2="70" stroke="{{primary}}" stroke-width="2.5"/>
+  <rect x="650" y="24" width="190" height="44" rx="6" fill="{{primary}}"/>
+  <text x="745" y="52" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="175">03 数据与材料</text>
+  <line x1="690" y1="120" x2="772" y2="120" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="682" y="125" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">样本覆盖均衡度</text>
+  <line x1="715" y1="175" x2="798" y2="175" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="707" y="180" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">多源异构数据噪声</text>
+
+  <!-- 下排 3 根主骨 -->
+  <line x1="250" y1="250" x2="170" y2="430" stroke="{{secondary}}" stroke-width="2.5"/>
+  <rect x="70" y="432" width="190" height="44" rx="6" fill="{{secondary}}"/>
+  <text x="165" y="460" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="175">04 工具与装备</text>
+  <line x1="145" y1="325" x2="218" y2="325" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="137" y="330" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="120">仪器标定与精度误差</text>
+  <line x1="120" y1="380" x2="192" y2="380" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="112" y="385" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="105">自动化工具链不足</text>
+
+  <line x1="540" y1="250" x2="460" y2="430" stroke="{{secondary}}" stroke-width="2.5"/>
+  <rect x="360" y="432" width="190" height="44" rx="6" fill="{{secondary}}"/>
+  <text x="455" y="460" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="175">05 指标与评测</text>
+  <line x1="425" y1="325" x2="508" y2="325" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="417" y="330" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">基线对照组设置偏差</text>
+  <line x1="400" y1="380" x2="482" y2="380" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="392" y="385" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">长期追踪观测不足</text>
+
+  <line x1="830" y1="250" x2="750" y2="430" stroke="{{secondary}}" stroke-width="2.5"/>
+  <rect x="650" y="432" width="190" height="44" rx="6" fill="{{secondary}}"/>
+  <text x="745" y="460" font-size="14" font-weight="bold" fill="{{white}}" text-anchor="middle" data-width="175">06 环境与边界</text>
+  <line x1="715" y1="325" x2="798" y2="325" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="707" y="330" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">外部环境波动干扰</text>
+  <line x1="690" y1="380" x2="772" y2="380" stroke="{{line}}" stroke-width="1.5"/>
+  <text x="682" y="385" font-size="12" fill="{{text_body}}" text-anchor="end" data-width="115">政策法规与合规约束</text>
+</svg>

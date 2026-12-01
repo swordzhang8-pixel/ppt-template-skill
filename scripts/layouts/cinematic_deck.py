@@ -57,6 +57,7 @@ from layouts.master_layouts import (
 )
 from layouts.primitives import FONT_MAIN, RenderContext, add_picture_fit
 from ooxml_effects import set_corner_radius, set_line_alpha
+from pptx_motion import apply_deck_motion
 
 
 @dataclass(frozen=True)
@@ -419,6 +420,7 @@ def build_cinematic_deck(
     raw_photos: List[Path],
     output_path: Path,
     tone: str = "auto",
+    motion_cfg: Optional[Dict[str, Any]] = None,
 ) -> None:
     """构建 14 页电影级全出血画册风 PPT（支持 6 种色彩基调，注入原生电影正文母版，全局图片去重分配）。"""
     prs = ctx.prs
@@ -709,4 +711,5 @@ def build_cinematic_deck(
             size=9.5, color=pal.text_muted, align=PP_ALIGN.CENTER, line_spacing=1.45,
         )
 
+    apply_deck_motion(prs, motion_cfg or {"enabled": True, "transition": "morph", "animate_elements": False})
     prs.save(str(output_path))

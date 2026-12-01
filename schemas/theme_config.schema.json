@@ -89,6 +89,30 @@
         "custom_motif_path": { "type": ["string", "null"], "description": "可选：自定义单位灵魂符号透明线稿 PNG（引擎自动按主题色重染并降至极淡透明度锁进母版）" }
       }
     },
+    "include_svg_diagrams": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否自动编译 templates/svg_diagrams/ 下的咨询级 SVG 图示原型库（漏斗/甘特/系统架构/鱼骨/路线图/环图）为原生可编辑 PPT 页"
+    },
+    "motion": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "transition": { "type": "string", "enum": ["morph", "fade", "push", "none"], "default": "morph" },
+        "animate_elements": { "type": "boolean", "default": false }
+      },
+      "description": "出厂预设动态感配置：默认开启克制 Morph 平滑切换（自动兼容老版 PowerPoint 降级为 Fade），可选开启正文错峰淡入动画"
+    },
+    "export_brand_pack": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否同步导出人机通用 Brand/Style/Layout 双生态规范包目录（brand.json / style.json / layouts.json / AGENT_PROMPT.md）"
+    },
+    "generate_thumbnail_wall": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否自动生成 4xN 全景缩略图总览墙 PNG 用于交付预览"
+    },
     "output_path": {
       "type": "string",
       "description": "生成的 .pptx 模板输出路径"

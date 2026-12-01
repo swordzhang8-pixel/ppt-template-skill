@@ -41,9 +41,9 @@ def _verify_pptx(pptx_path: Path, expected_primary_hex: str, expected_slides: in
     has_native_table = any(getattr(s, "has_table", False) for s in prs.slides[13].shapes)
     assert has_native_table, "第 14 页未检测到原生可编辑表格"
 
-    # 验证第 15 页包含原生可编辑柱状图
-    has_native_chart = any(getattr(s, "has_chart", False) for s in prs.slides[14].shapes)
-    assert has_native_chart, "第 15 页未检测到原生可编辑图表"
+    # 验证包含原生可编辑柱状图
+    has_native_chart = any(getattr(sh, "has_chart", False) for s in prs.slides for sh in s.shapes)
+    assert has_native_chart, "未检测到原生可编辑图表"
 
     with zipfile.ZipFile(pptx_path, "r") as zf:
         xml_bytes = zf.read("ppt/theme/theme1.xml")
@@ -99,8 +99,12 @@ def run_tests() -> None:
             "output_path": str(output_dir / "starlight_university_template.pptx"),
         }
     )
-    _verify_pptx(out_univ, colors_univ["primary"], expected_slides=17)
-    print(f"[PASS] Case 1 星辰大学 (校徽裁剪 {trimmed_img.size}, 主色 {colors_univ['primary']}) -> {out_univ}")
+    _verify_pptx(out_univ, colors_univ["primary"], expected_slides=23)
+    pack_dir = out_univ.with_name(f"{out_univ.stem}_brand_pack")
+    for fname in ("brand.json", "style.json", "layouts.json", "AGENT_PROMPT.md"):
+        assert (pack_dir / fname).exists(), f"Missing brand pack file: {fname}"
+    assert out_univ.with_name(f"{out_univ.stem}_overview.png").exists(), "Missing 4xN thumbnail wall"
+    print(f"[PASS] Case 1 星辰大学 (23页含6套SVG图示, BrandPack+缩略图墙, 主色 {colors_univ['primary']}) -> {out_univ}")
 
     # Case 2: 青绿生态研究院（按环保行业规则自动推导生态绿配色）
     logo_eco, bg_eco = generate_synthetic_demo_assets(work_dir / "eco", "#1E6F43", "#62B87A")
@@ -119,8 +123,8 @@ def run_tests() -> None:
             "output_path": str(output_dir / "green_eco_institute_template.pptx"),
         }
     )
-    _verify_pptx(out_eco, colors_eco["primary"], expected_slides=17)
-    print(f"[PASS] Case 2 青绿生态研究院 (主色 {colors_eco['primary']}) -> {out_eco}")
+    _verify_pptx(out_eco, colors_eco["primary"], expected_slides=23)
+    print(f"[PASS] Case 2 青绿生态研究院 (23页含6套SVG图示, 主色 {colors_eco['primary']}) -> {out_eco}")
 
 
 if __name__ == "__main__":
