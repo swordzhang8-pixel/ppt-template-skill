@@ -173,6 +173,17 @@ python tests/test_pipeline.py
 
 ---
 
+## Works Seamlessly with `ppt-master`
+
+`ppt-template-skill` is designed as the **brand & master-template foundation** that pairs directly with **[hugohe3/ppt-master](https://github.com/hugohe3/ppt-master)** (or any AI slide-writing agent):
+
+1. **Step 1 — Generate your institutional template pack (`ppt-template-skill`)**:
+   Run `ppt-template-skill` for your university/organization (from scratch or by rebranding your own `.pptx`). It automatically exports `<name>_brand_pack/` containing a **0-slide `clean_master.pptx`**, transparent brand seals (`assets/`), `brand.json`, `style.json` (with `svg_palette` & content safe box), `layouts.json` (`semantic_layout_map`), and `AGENT_PROMPT.md`.
+2. **Step 2 — Write full presentation content (`ppt-master`)**:
+   Point `ppt-master` to `clean_master.pptx` and `AGENT_PROMPT.md` as your base template & brand spec. `ppt-master` generates all content slides, charts, and diagrams directly on top of your organization's native master layouts — zero manual re-theming, zero slide-deletion bugs, and full brand consistency from cover to ending.
+
+---
+
 ## Changelog
 
 - **v2.2**: Added 0-slide `clean_master.pptx` export, self-contained `brand_pack/assets/`, `semantic_layout_map`, content safe-box guardrails, hollow-seal white-interior recoloring fix, and English visual showcases.

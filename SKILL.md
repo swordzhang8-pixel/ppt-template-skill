@@ -92,7 +92,7 @@ python scripts/ppt_builder.py --config ./workspace/<org_slug>/theme_config.json
 引擎将一次自动完成 4 大高级交付：
 1. **咨询级 SVG 矢量图示编译（`scripts/svg_to_pptx.py` + `templates/svg_diagrams/`）**：自动将漏斗图、甘特图、四层系统架构图、因果鱼骨图、三阶段战略路线图、四维环图等带 `{{primary}}` / `{{accent}}` 占位符的 SVG 原型实时注入机构色板，编译为 100% 原生可编辑 PowerPoint 矢量形状（标准风格自动扩展至 23+ 页，后续只需往 `templates/svg_diagrams/` 新增 `.svg` 即可无限扩充至 30–50 页）。
 2. **出厂预设动态感（`scripts/pptx_motion.py`）**：默认在封面 → 目录 → 章节/正文页注入克制平滑的 **Morph** 翻页转场（内置 `<mc:AlternateContent>` 自动降级 `fade` 兼容旧版 PowerPoint/WPS），并支持通过 `motion.animate_elements: true` 可选开启正文元素错峰淡入动画。
-3. **人机通用双生态模板包（`scripts/brand_pack_exporter.py`）**：除生成人类可编辑的真母版 `.pptx` 外，同步产出单目录自包含的 `<output_stem>_brand_pack/`（含 **0 页纯净空母版 `clean_master.pptx`**、去背透明品牌资产 `assets/`、`brand.json`、`style.json` 含 `svg_palette` 与内容安全区坐标、`layouts.json` 含 `semantic_layout_map` 速查表、`AGENT_PROMPT.md` 含防暗黑隐身字与完稿动效/QA 闭环指南），让 `ppt-master` 或任意 AI 写稿 Agent 零删页风险、开箱即用。
+3. **人机通用双生态模板包（`scripts/brand_pack_exporter.py`，完美搭配 `ppt-master`）**：除生成人类可编辑的真母版 `.pptx` 外，同步产出单目录自包含的 `<output_stem>_brand_pack/`（含 **0 页纯净空母版 `clean_master.pptx`**、去背透明品牌资产 `assets/`、`brand.json`、`style.json` 含 `svg_palette` 与内容安全区坐标、`layouts.json` 含 `semantic_layout_map` 速查表、`AGENT_PROMPT.md` 含防暗黑隐身字与完稿动效/QA 闭环指南），可直接作为底层品牌模板包交给 **`ppt-master`** 或任意 AI 写稿 Agent 生成完整内容 PPT，零删页风险、开箱即用。
 4. **4×N 全景缩略图总览墙（`scripts/thumbnail_wall.py`）**：自动输出 `<output_stem>_overview.png` 全页缩略图总览墙，便于快速验收预览与展示。
 
 ## Step 5: 强制自动化质检与视觉闭环（不可跳过）
