@@ -267,11 +267,12 @@ def build_template(config: Dict[str, Any]) -> Path:
                     colors=colors,
                     org_name=config["org_name"],
                     logo_path=Path(logo_raw) if (logo_raw and Path(logo_raw).exists()) else None,
+                    landmark_paths=pool,
                     tmp_dir=Path(rtmp),
                 )
             ref_skin = get_skin("tech_dark" if info["is_dark_reference"] else "academic", colors)
             print(
-                f"[OK] 已基于外部参考模板 {ref_path.name} 完成高保真机构换肤（重染 {info['remapped_hardcoded_colors']} 处硬编码色 + theme1.xml + 校徽注入）：{output_path}"
+                f"[OK] 已基于外部参考模板 {ref_path.name} 完成高保真机构换肤（重染 {info['remapped_hardcoded_colors']} 处色块 + 替换 {info['replaced_photos']} 张机构大图 + theme1.xml + 校徽注入）：{output_path}"
             )
             if config.get("export_brand_pack", True):
                 svg_list = list_svg_diagram_templates(SVG_DIAGRAM_DIR)

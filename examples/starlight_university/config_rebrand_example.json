@@ -18,7 +18,15 @@
     "source": "vi_official"
   },
   "assets": {
-    "logo_path": "examples/starlight_university/assets/starlight_seal.png"
+    "logo_path": "examples/starlight_university/assets/starlight_seal.png",
+    "landmark_paths": [
+      "examples/starlight_university/assets/campus_01_plaza.jpg",
+      "examples/starlight_university/assets/campus_02_avenue.jpg",
+      "examples/starlight_university/assets/campus_03_twilight.jpg",
+      "examples/starlight_university/assets/campus_04_courtyard.jpg",
+      "examples/starlight_university/assets/campus_05_lawn.jpg",
+      "examples/starlight_university/assets/campus_06_corridor.jpg"
+    ]
   },
   "output_path": "output/starlight_rebranded_template.pptx"
 }

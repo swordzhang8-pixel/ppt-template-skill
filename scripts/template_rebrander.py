@@ -24,7 +24,7 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from color_engine import hex_to_rgb
-from image_processor import clean_and_trim_logo, is_monochrome_logo, recolor_transparent_png
+from image_processor import clean_and_trim_logo, crop_to_aspect, is_monochrome_logo, recolor_transparent_png
 from layouts.primitives import FONT_MAIN, add_picture_fit
 
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -127,6 +127,7 @@ def rebrand_reference_pptx(
     colors: Dict[str, str],
     org_name: str,
     logo_path: Optional[Path] = None,
+    landmark_paths: Optional[List[Path]] = None,
     tmp_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
@@ -134,7 +135,8 @@ def rebrand_reference_pptx(
     1. 保留原模板全部版式、形状、图表与母版骨架；
     2. 注入机构 theme1.xml 配色与 Noto Sans SC 字体；
     3. 智能映射硬编码 <a:srgbClr> 主色簇 -> primary，点缀色簇 -> accent（跳过黑/白/灰保护文字）；
-    4. 在封面页左上安全角注入自动去背、智能暗底变白的机构校徽。
+    4. 若提供 landmark_paths，自动将原模板中的大型占位摄影图按原宽高比替换为目标机构的校园/单位实景大片；
+    5. 在封面页安全角注入自动去背、智能暗底变白的机构校徽。
     """
     analysis = analyze_reference_template(ref_pptx)
     is_dark = analysis["is_dark"]
@@ -222,25 +224,63 @@ def rebrand_reference_pptx(
 
     shutil.move(str(tmp_zip), str(output_path))
 
-    # 注入去背且智能镂空变色的机构校徽到封面页（Slide 1 右上角或左上角安全区）
-    if logo_path and logo_path.exists():
-        work_tmp = tmp_dir or output_path.parent
-        clean_logo = clean_and_trim_logo(logo_path, work_tmp / "_rebrand_logo_clean.png")
-        if is_dark and is_monochrome_logo(clean_logo):
-            ready_logo = recolor_transparent_png(clean_logo, work_tmp / "_rebrand_logo_white.png", "#FFFFFF")
-        else:
-            ready_logo = clean_logo
+    # 替换外部模板中的大型占位照片为目标机构实景大片 + 注入去背校徽
+    valid_photos = [p for p in (landmark_paths or []) if p and p.exists()]
+    replaced_photos = 0
+    work_tmp = tmp_dir or output_path.parent
+
+    if valid_photos or (logo_path and logo_path.exists()):
         prs = Presentation(str(output_path))
-        if len(prs.slides) > 0:
+        sw_emu = float(prs.slide_width)
+        sh_emu = float(prs.slide_height)
+        slide_area = max(1.0, sw_emu * sh_emu)
+
+        # 4. 自动检测大型照片占位（面积 >= 18% 且非小图标）并按原框宽高比无缝替换为机构实景图
+        if valid_photos:
+            photo_idx = 0
+            for s_i, slide in enumerate(prs.slides):
+                pics_to_replace = []
+                for shape in list(slide.shapes):
+                    try:
+                        if shape.shape_type == 13:  # MSO_SHAPE_TYPE.PICTURE
+                            area_ratio = (float(shape.width) * float(shape.height)) / slide_area
+                            if area_ratio >= 0.18:
+                                pics_to_replace.append(shape)
+                    except Exception:
+                        continue
+                for old_pic in pics_to_replace:
+                    src_p = valid_photos[photo_idx % len(valid_photos)]
+                    photo_idx += 1
+                    l, t, w, h = old_pic.left, old_pic.top, old_pic.width, old_pic.height
+                    tw_px = max(800, min(1920, int(round((w / 914400.0) * 144))))
+                    th_px = max(450, min(1080, int(round((h / 914400.0) * 144))))
+                    cropped = work_tmp / f"_rebrand_pic_{s_i}_{replaced_photos}.jpg"
+                    crop_to_aspect(src_p, target_size=(tw_px, th_px)).save(cropped, format="JPEG", quality=92)
+                    # 保持原层级位置：先添加新图再移至旧图 XML 位置并移除旧图
+                    new_pic = slide.shapes.add_picture(str(cropped), l, t, width=w, height=h)
+                    old_el = old_pic._element
+                    new_el = new_pic._element
+                    old_el.addprevious(new_el)
+                    old_el.getparent().remove(old_el)
+                    replaced_photos += 1
+
+        # 5. 在封面页右上安全留白区注入去背且暗底自动镂空变白的机构校徽
+        if logo_path and logo_path.exists() and len(prs.slides) > 0:
+            clean_logo = clean_and_trim_logo(logo_path, work_tmp / "_rebrand_logo_clean.png")
+            if is_dark and is_monochrome_logo(clean_logo):
+                ready_logo = recolor_transparent_png(clean_logo, work_tmp / "_rebrand_logo_white.png", "#FFFFFF")
+            else:
+                ready_logo = clean_logo
             s0 = prs.slides[0]
             sw_in = prs.slide_width / 914400.0
-            # 放右上角安全留白区，避免遮挡外部模板常见的左侧大标题
             add_picture_fit(s0, ready_logo, sw_in - 1.45, 0.45, max_w=0.95, max_h=0.95)
-            prs.save(str(output_path))
+
+        prs.save(str(output_path))
 
     return {
         "mode": "rebrand_inplace",
         "is_dark_reference": is_dark,
         "remapped_hardcoded_colors": remapped_count,
+        "replaced_photos": replaced_photos,
         "output_path": str(output_path),
     }

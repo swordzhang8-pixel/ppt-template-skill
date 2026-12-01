@@ -23,7 +23,7 @@ An open-source **Agent Skill + deterministic Python rendering engine** that turn
 ![Rebrand Your Own Template](docs/rebrand_showcase.png)
 
 > Already have a favorite `.pptx` from GitHub or a designer? Instead of choosing one of the 5 built-in styles, pass it via `reference_template.path` (see [config_rebrand_example.json](./examples/starlight_university/config_rebrand_example.json)):
-> - **`rebrand_inplace` (Default)**: Preserves 100% of the original layouts, vector graphics, and charts while rewriting `theme1.xml`, smart-remapping hardcoded brand colors (protecting neutral text), injecting your auto-trimmed hollow seal, and exporting a 0-slide `clean_master.pptx`.
+> - **`rebrand_inplace` (Default)**: Preserves 100% of the original layouts, vector graphics, and charts while **auto-swapping large placeholder photos with your institution's real campus/building photography** (aspect-ratio cropped), rewriting `theme1.xml`, smart-remapping hardcoded brand colors, injecting your auto-trimmed hollow seal, and exporting a 0-slide `clean_master.pptx`.
 > - **`style_extract`**: Analyzes the visual mood (dark/light & palette) of your reference deck and generates a fresh 23-slide / 14-slide native master deck in that aesthetic.
 
 <details>
