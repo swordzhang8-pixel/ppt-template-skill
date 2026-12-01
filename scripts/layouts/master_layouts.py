@@ -243,7 +243,7 @@ def _add_layout_text(
     etree.SubElement(tx_body, f"{{{NS_A}}}lstStyle")
     p = etree.SubElement(tx_body, f"{{{NS_A}}}p")
     r = etree.SubElement(p, f"{{{NS_A}}}r")
-    r_pr = etree.SubElement(r, f"{{{NS_A}}}rPr", lang="zh-CN", sz=str(font_size * 100), b="1" if bold else "0")
+    r_pr = etree.SubElement(r, f"{{{NS_A}}}rPr", lang="zh-CN", sz=str(int(round(font_size * 100))), b="1" if bold else "0")
     solid = etree.SubElement(r_pr, f"{{{NS_A}}}solidFill")
     etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
     etree.SubElement(r_pr, f"{{{NS_A}}}latin", typeface=FONT_MAIN)
@@ -344,7 +344,7 @@ def _style_placeholder(
             def_rpr = etree.SubElement(
                 lvl_el,
                 f"{{{NS_A}}}defRPr",
-                sz=str(sz_pt * 100),
+                sz=str(int(round(sz_pt * 100))),
                 b="1" if (bold and lvl_idx == 1) else "0",
             )
             solid = etree.SubElement(def_rpr, f"{{{NS_A}}}solidFill")
