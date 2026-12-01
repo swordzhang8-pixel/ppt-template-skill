@@ -1,8 +1,13 @@
-# ppt-template-skill (v2.2)
+# ppt-template-skill (v2.3)
 
-> **Type any university or organization name — get a 100% editable, native-master PowerPoint (`.pptx`) template with auto-matched seal, brand palette, campus photography, SVG diagrams, and smooth Morph transitions.**
+> **Stop fighting ugly templates, white-box logos, and clashing colors. Give it any university or organization name — and optionally your own favorite `.pptx` template — to generate a 100% editable, native-master PowerPoint deck for humans and AI agents alike.**
 
-An open-source **Agent Skill + deterministic Python rendering engine** that turns a single organization name (or local assets) into a production-ready PowerPoint master deck for humans **and** a self-contained `Brand / Style / Layout` specification pack (with a 0-slide `clean_master.pptx`) for downstream AI slide-writing agents.
+**Why `ppt-template-skill`?**
+- **Rebrand Your Own `.pptx` OR Use 5 Built-In Pro Styles**: Drop in any `.pptx` from GitHub/local to auto-source your institution's logo, name, campus photos, and VI colors and rebuild it as your own — **or** generate from scratch across **5 built-in styles** (Academic, Tech Dark, Formal Gov, Eco Fresh, and a **6-tone Cinematic Lookbook**).
+- **Zero-Effort Logo & Seal Processing**: Automatically flood-fill removes white backgrounds, tight-crops margins (no tacky white badge boxes), and **smart-recolors hollow seals** (auto-white on dark slides, harmonious original colors on light slides, zero solid-blob artifacts).
+- **Designer-Grade Color Discipline (No More Clashing Slides)**: Derives balanced **60-30-10 palettes** from official VI, seals, or topic semantics — enforced by an **anti-chromostereopsis clash filter** (blocks harsh red-on-blue / green-on-red) and pixel-sampled **WCAG contrast verification**.
+- **True Native Masters & Editable Vectors**: Press **`Ctrl+M`** in PowerPoint/WPS to get themed content slides with locked headers and 1–9 level typography, plus **SVG-to-PPTX consulting diagrams** and smooth **Morph** transitions.
+- **Built-In AI Agent Interface (`clean_master.pptx` + Spec Pack)**: Every run exports a self-contained `Brand / Style / Layout` pack (`brand.json`, `style.json`, `layouts.json`, `AGENT_PROMPT.md`, transparent `assets/`, and a **0-slide `clean_master.pptx`**) so downstream agents like `ppt-master` can write full content decks with zero slide-deletion bugs.
 
 ---
 
