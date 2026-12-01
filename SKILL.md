@@ -34,7 +34,12 @@ description: >-
 
 ## Step 1: 机构背景与视觉规范调研
 
-1. 明确用户的目标机构名称（`org_name`）、英文名/简称（`org_name_en`）、二级学院/部门（`sub_org_name`，如有）、**汇报场景**（`scenario`：`defense` 毕业答辩 / `work_report` 工作汇报 / `grant` 科研立项 / `general` 通用）、**具体汇报主题**（`topic`，如「红树林植物生态修复」「深海珊瑚礁监测」——命中植物/花卉/海洋/医疗/AI等主题时自动匹配最和谐的高级配色与皮肤）、**角落文化纹样底纹**（`motif`：`auto` / `wave` 海洋生态水波纹 / `tech_grid` 科技坐标点阵 / `classic` 典雅中式回纹 / `none`）以及风格皮肤（`style`）。
+1. 明确用户的目标机构名称（`org_name`）、英文名/简称（`org_name_en`）、二级学院/部门（`sub_org_name`，如有）、**汇报场景**（`scenario`：`defense` 毕业答辩 / `work_report` 工作汇报 / `grant` 科研立项 / `general` 通用）、**具体汇报主题**（`topic`）、**角落文化纹样底纹**（`motif`）以及 **5 大并列视觉风格**（`style`）：
+   - `academic`（象牙白学术杂志风，17页全功能母版）
+   - `tech_dark`（深空暗黑科技风，17页全功能母版）
+   - `formal_gov`（庄重政务红金风，17页全功能母版）
+   - `eco_fresh`（自然清新画册风，17页全功能母版）
+   - `cinematic`（**电影级全出血画册风**，10页大片构图，支持 `cinematic_tone`: `auto` 随主色 / `obsidian` 曜石黑 / `navy` 深海蓝 / `forest` 幽林绿 / `crimson` 暗绛红 / `ivory` 亮白画册风）
 2. 若用户已提供本地校徽、院徽（`secondary_logo_path`）或校园/单位照片，**优先使用用户本地素材**。
 3. 若需要联网调研，依次检索：
    - 官方视觉形象识别系统（VI）标准色（如校徽标准色 Hex/RGB）。

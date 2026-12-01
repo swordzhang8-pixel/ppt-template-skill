@@ -46,7 +46,13 @@
       "type": "string",
       "enum": ["academic", "tech_dark", "formal_gov", "eco_fresh", "cinematic", "formal", "modern"],
       "default": "academic",
-      "description": "5套视觉风格皮肤：academic(象牙白学术风) / tech_dark(深空暗黑风) / formal_gov(庄重政务红金风) / eco_fresh(自然清新风) / cinematic(电影级全出血暗黑画册风)"
+      "description": "5套并列视觉风格：academic(象牙白学术风) / tech_dark(深空暗黑风) / formal_gov(庄重政务红金风) / eco_fresh(自然清新风) / cinematic(电影级全出血画册风)"
+    },
+    "cinematic_tone": {
+      "type": "string",
+      "enum": ["auto", "obsidian", "navy", "forest", "crimson", "ivory"],
+      "default": "auto",
+      "description": "仅当 style=cinematic 时生效：auto(自动随机构主色生成深邃电影基调) / obsidian(曜石黑) / navy(深海蓝) / forest(幽林绿) / crimson(暗绛红) / ivory(亮白宣纸画册风)"
     },
     "colors": {
       "type": "object",
