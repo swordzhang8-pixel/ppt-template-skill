@@ -1,34 +1,61 @@
-# ppt-template-skill
+# ppt-template-skill (v2.1)
 
-> **机构/高校专属 PPT 母版模板自动生成 Skill（Agent Skill + 确定性 Python 引擎）**
+> **机构 / 高校专属 PPT 真母版模板自动生成引擎（Agent Skill + 确定性 Python 渲染流水线）**
 
-输入任意学校或单位名称（或提供本地校徽与校园/单位风景照），自动完成**机构性质与官方 VI 调研 → 主题色提取与明度/彩度收敛 → 建筑风景图 16:9 裁切与防花眼蒙版美化 → 底层 OOXML 主题色与母版注入**，一键输出真正可复用的 `.pptx` 母版模板。
+输入任意高校、科研院所、政府单位或企业名称（或直接提供本地校徽与风景照），自动完成 **极省 Token 三段式合规采图 → 4 级和谐色彩收敛（60-30-10 + WCAG）→ 校徽/书法校名无框去背与智能变色 → 底层 `theme1.xml` 与真母版（Slide Layouts）注入 → SVG 咨询级矢量图示编译 → OOXML 动效 → 人机通用 Brand/Style/Layout 双生态模板包导出 → 6 项自动化质检闭环**，一键交付高颜值、100% 可编辑的专属 `.pptx` 模板。
+
+---
+
+## 核心特性（v2.1）
+
+1. **5 大并列视觉风格 + 6 套电影色彩基调**
+   - `academic`（象牙白学术杂志风，23 页全功能真母版）
+   - `tech_dark`（深空暗黑发布会风，23 页全功能真母版）
+   - `formal_gov`（庄重政务红金双细线风，23 页全功能真母版）
+   - `eco_fresh`（自然清新画册风，23 页全功能真母版）
+   - `cinematic`（**电影级全出血画册风**，14 页大片构图 + 原生电影正文母版；按 `Ctrl+M` 新建自动套用对应主题正文页；内置 6 种基调 `cinematic_tone`：`auto` 随主色 / `obsidian` 曜石黑 / `navy` 深海蓝 / `forest` 幽林绿 / `crimson` 暗绛红 / `ivory` 宣纸亮白）
+2. **真·原生幻灯片母版（Slide Layouts）**
+   - 直接写入 ECMA-376 OpenXML 底层 `<p:bg>` 与 `<a:lstStyle>`（1–9 级列表全覆盖），将背景图、机构微标、极细标尺线与开放联想的灵魂文化底纹（`motif` / `custom_motif_path`）锁死在母版层，PowerPoint / WPS 中点「新建幻灯片」直接可用，绝不误拖背景。
+3. **SVG → 原生可编辑 PowerPoint 矢量图示编译引擎（`svg_to_pptx.py`）**
+   - 内置 `templates/svg_diagrams/` 咨询级矢量原型库（漏斗转化、里程碑甘特图、四层技术架构图、因果鱼骨图、三阶段战略路线图、四维环图），编译时自动将 `{{primary}}` / `{{secondary}}` / `{{accent}}` 替换为机构色板，输出 100% 原生可编辑形状与文本框。往目录放入新 `.svg` 即可零代码扩展至 30–50 页。
+4. **出厂自带发布会级动态感（`pptx_motion.py`）**
+   - 默认预设克制的 **Morph 平滑切换**（带 `<mc:AlternateContent>` 自动降级 `fade` 兼容旧版 PowerPoint/WPS），支持通过 `motion.animate_elements: true` 可选开启正文元素错峰淡入动画。
+5. **人机通用双生态资产（`brand_pack_exporter.py`）**
+   - 一次运行同时产出给**人类**直接编辑的真母版 `.pptx`，以及给 **AI 写稿 Agent** 直接读取的 `<name>_brand_pack/` 规范包（`brand.json`、`style.json`、`layouts.json`、`AGENT_PROMPT.md`）。
+6. **国内免 VPN 极省 Token 采图 + 全景缩略图墙 + 6 项质检门禁**
+   - `fetch_assets.py`：国内直连免 VPN 批量抓图 + 20 个水印图库域名黑名单 + 非本部实体黑名单 + MD5 去重 + **1 张带编号联系表（`contact_sheet.png`）** + 本地缓存复用 + 1 轮熔断机制，节省 80%+ 搜图 Token。
+   - `thumbnail_wall.py`：每次生成自动拼出 `4×N` 全景缩略图总览墙 PNG。
+   - `qa_checker.py`：6 项硬性自动化质检（像素采样 WCAG 对比度、防色彩振动撞色、安全区边界、母版完整性与背景去重、**元素碰撞/文本框重叠检测**、**OpenXML XSD 完整性校验**）。
 
 ---
 
 ## 核心架构
 
-本项目采用 **「大脑与双手解耦」** 的混合架构，通过统一的 `theme_config.json` 契约衔接：
-
 ```text
-用户指令 (学校/单位名 或 本地素材)
+用户指令 (学校/单位名 或 本地素材 + 风格/场景/主题)
         │
         ▼
-┌──────────────────────────────────────────┐
-│  Agent Skill (SKILL.md)                  │  ← 负责调研、搜图(开放图源)、视觉挑图、验收闭环
-└──────────────────┬───────────────────────┘
-                   │ 输出符合规范的 theme_config.json
-                   ▼
-┌──────────────────────────────────────────┐
-│  Python 渲染引擎 (scripts/)               │
-│  ├── color_engine.py    (3级配色+对比度)  │
-│  ├── image_processor.py (裁切+蒙版+徽章化) │
-│  ├── ppt_builder.py     (OOXML 换色+注入) │
-│  └── preview_render.py  (转图视觉自检)     │
-└──────────────────┬───────────────────────┘
-                   │
-                   ▼
-         专属 .pptx 母版模板
+┌──────────────────────────────────────────────────────────┐
+│  Agent Skill (SKILL.md)                                  │
+│  ├── 三段式采图：本地缓存 → fetch_assets.py (1张联系表) → 熔断兜底 │
+│  └── 机构 VI / 校训 / 开放联想灵魂文化底纹 → theme_config.json  │
+└───────────────────────────┬──────────────────────────────┘
+                            │ 符合 schemas/theme_config.schema.json
+                            ▼
+┌──────────────────────────────────────────────────────────┐
+│  确定性 Python 渲染引擎 (scripts/)                        │
+│  ├── color_engine.py        (4级配色 + 60-30-10 + WCAG)  │
+│  ├── image_processor.py     (去背裁剪 + 建筑右移羽化 + 底纹) │
+│  ├── layouts/               (11套真母版 + 23页标准 / 14页电影)│
+│  ├── svg_to_pptx.py         (SVG 原型库 → 原生可编辑矢量) │
+│  ├── pptx_motion.py         (Morph/Fade 转场 + 错峰淡入)  │
+│  ├── brand_pack_exporter.py (Brand/Style/Layout AI模板包) │
+│  ├── thumbnail_wall.py      (4×N 全景缩略图总览墙 PNG)    │
+│  └── qa_checker.py          (6项硬性自动化质检门禁)        │
+└───────────────────────────┬──────────────────────────────┘
+                            │
+                            ▼
+     专属 .pptx 真母版  +  *_brand_pack/  +  *_overview.png
 ```
 
 ---
@@ -37,56 +64,48 @@
 
 ```text
 ppt-template-skill/
-├── SKILL.md                      # Agent Skill 主指令与标准工作流 (SOP)
-├── README.md                     # 项目说明、分组开发指南与免责声明
-├── LICENSE                       # MIT 开源协议
-├── requirements.txt              # Python 依赖清单
+├── SKILL.md                          # Agent Skill 核心视觉铁律与 5 步标准 SOP
+├── README.md                         # 项目文档、快速开始、开源协议与免责声明
+├── LICENSE                           # MIT 开源协议
+├── requirements.txt                  # Python 依赖清单（纯 Python + Pillow，零重型依赖）
 ├── schemas/
-│   └── theme_config.schema.json  # 模块间唯一数据契约 (JSON Schema)
+│   └── theme_config.schema.json      # Skill 与渲染引擎间的 JSON Schema 契约
+├── templates/
+│   └── svg_diagrams/                 # 咨询级 SVG 矢量图示原型库（支持无限扩展）
+│       ├── 01_funnel.svg             # 5 层漏斗转化模型
+│       ├── 02_gantt.svg              # 多阶段里程碑甘特图
+│       ├── 03_architecture.svg       # 四层系统技术架构图
+│       ├── 04_fishbone.svg           # 因果分析鱼骨图
+│       ├── 05_roadmap.svg            # 三阶段战略路线图
+│       └── 06_donut_rings.svg        # 四维核心指标环图
 ├── assets/
-│   └── skeletons/                # 空白高颜值母版骨架 (.pptx，不含第三方标识)
+│   └── skeletons/                    # 可选自定义空白母版骨架目录（不含第三方标识）
 ├── scripts/
-│   ├── color_engine.py           # 【色彩组】取色、行业映射、色板派生与对比度校验
-│   ├── image_processor.py        # 【图像组】16:9裁切、光影斜切蒙版、内页微纹理、校徽徽章化
-│   ├── ooxml_effects.py          # 【材质组】OOXML 柔和弥散投影、双色渐变、半透明玻璃拟态
-│   ├── ppt_builder.py            # 【引擎组】theme1.xml 换色 + 9版式设计师级渲染 + 原生图表
-│   └── preview_render.py         # 【质检组】LibreOffice 转 PNG 供视觉验收
+│   ├── ppt_builder.py                # 渲染总编排引擎（含 theme1.xml 底层注入）
+│   ├── color_engine.py               # 4 级配色解析、和谐白名单与 WCAG 对比度收敛
+│   ├── image_processor.py            # 泛洪去背裁剪、建筑重心右移羽化与文化底纹生成
+│   ├── fetch_assets.py               # 国内免 VPN 批量抓图、黑名单去重、联系表与本地缓存
+│   ├── svg_to_pptx.py                # SVG 占位符换色与原生 PowerPoint 矢量编译引擎
+│   ├── pptx_motion.py                # OOXML Morph/Fade 翻页转场与错峰入场动画
+│   ├── brand_pack_exporter.py        # Brand/Style/Layout 双生态规范包导出器
+│   ├── thumbnail_wall.py             # 4×N 全景缩略图总览墙生成器
+│   ├── qa_checker.py                 # 6 项硬性自动化 QA 质检门禁
+│   ├── ooxml_effects.py              # OOXML 弥散阴影、渐变、半透明填充与圆角辅助
+│   ├── preview_render.py             # 可选 LibreOffice + PyMuPDF 逐页高清转图
+│   └── layouts/                      # 模块化页面与真母版引擎
+│       ├── master_layouts.py         # 标准 11 套原生母版 + 电影风原生正文母版注入
+│       ├── cinematic_deck.py         # 14 页 6 基调电影全出血画册风引擎（含唯一图池）
+│       ├── opening_closing.py        # 封面、目录、多风景章节过渡页、金句与致谢封底
+│       ├── content_slides.py         # 三栏、四宫格、左文右图画廊、团队/成果展示
+│       ├── diagram_slides.py         # SWOT、流程图、时间轴、金字塔、发散、三线表、KPI图表
+│       ├── primitives.py             # 通用渲染上下文、双联名 Logo 页眉与极简模块容器
+│       ├── scenarios.py              # 4 套场景话术（通用/答辩/述职/基金立项）
+│       └── skins.py                  # 4 套标准风格皮肤令牌
 └── tests/
-    └── mock_data/                # 虚构单位测试配置 (用于离线单测)
+    ├── test_pipeline.py              # 零版权虚构机构端到端自动化测试
+    └── mock_data/
+        └── starlight_univ.json       # 标准 v2.1 示例配置文件
 ```
-
----
-
-## 内置 9 种设计师级机构汇报版式（v0.2）
-
-| 序号 | 版式名称 | 适用场景与视觉特性 |
-| :---: | :--- | :--- |
-| 01 | **封面页（Cover）** | 16:9 建筑斜切光影底图 + 玻璃拟态机构铭牌胶囊 + 大号标题与底部玻璃信息栏 |
-| 02 | **目录页（TOC / Agenda）** | 渐变主色左侧栏 + 右侧 2×2 Bento 悬浮阴影卡片与大号装饰编号 |
-| 03 | **章节过渡页（Section Divider）** | 建筑光影底图 + 巨幅强调色数字 + 玻璃拟态章节胶囊 |
-| 04 | **标准正文页（Action Title）** | 麦肯锡行动标题 + 内页微纹理底图 + 3 列柔和阴影悬浮卡片 |
-| 05 | **双栏对比 / 图文混排页（Two-Column）** | 左右悬浮阴影白卡 + 渐变顶栏 + 结构化要点与图文配图区 |
-| 06 | **关键指标与原生图表页（KPI & Chart）** | 顶部 3 张 Bento 指标卡 + 底部**真正可编辑的原生主题色柱状图** |
-| 07 | **阶段路线图 / 时间轴页（Roadmap）** | 横向渐变主轴 + 4 节点投影徽章 + 4 张里程碑悬浮卡片 |
-| 08 | **重点强调 / 金句页（Key Takeaway）** | 135° 双色渐变深底 + 中央半透明玻璃面板 + 核心结论大字 |
-| 09 | **致谢封底页（Ending）** | 呼应封面的建筑光影底图 + 居中微光玻璃框包裹校徽与致谢信息 |
-
----
-
-## 分阶段开发路线图（Roadmap）
-
-- [x] **阶段 1：地基搭建与离线原型（v0.1 已完成）**
-  - [x] 分组 A：明确 8 种标准版式规范与开源字体（`Noto Sans SC`）约束
-  - [x] 分组 B：实现 `ppt_builder.py` 的 `theme1.xml` 动态换色、8 版式生成与保护区排版
-- [x] **阶段 2：视觉美化与色彩自动化（v0.1 已完成）**
-  - [x] 分组 C：实现 `image_processor.py` 16:9 裁切、左深右透渐变蒙版与校徽圆角徽章化
-  - [x] 分组 D：实现 `color_engine.py` 3 级配色（VI / 纯 Pillow 校徽取色 / 行业规则）与 WCAG 对比度校验
-- [ ] **阶段 3：Agent Skill 编排与联网检索**
-  - [ ] 分组 E：完善 `SKILL.md` 的联网检索、挑图与执行闭环实测
-  - [ ] 分组 F：完善无官方素材时的降级兜底策略
-- [ ] **阶段 4：视觉自检闭环与多风格扩展**
-  - [ ] 分组 G：完成 `preview_render.py` 渲染预览与多模态视觉自检循环
-  - [ ] 分组 H：扩充手工精修的高级母版骨架（简约学术、大气政务、现代科技、清新环保）
 
 ---
 
@@ -101,28 +120,45 @@ python -m venv .venv
 # 2. 安装依赖
 pip install -r requirements.txt
 
-# 3. 运行端到端测试（自动生成“星辰大学”与“青绿生态研究院”2套 8 版式模板至 output/）
+# 3. 运行端到端全量测试（生成 23 页咨询级模板 + BrandPack + 4×N 缩略图墙）
 python tests/test_pipeline.py
 
-# 4. 或基于自定义 JSON 配置生成模板
+# 4. 运行 6 项自动化质检门禁
+python scripts/qa_checker.py --pptx output/starlight_university_template.pptx
+
+# 5. （可选）使用国内免 VPN 批量采图并生成 1 张联系表
+python scripts/fetch_assets.py --query "现代大学图书馆 校园建筑 风景" --out workspace/demo/photos --count 8
+
+# 6. 基于自定义 JSON 配置生成模板
 python scripts/ppt_builder.py --config tests/mock_data/starlight_univ.json
 ```
 
 ---
 
-## 免责声明（Disclaimer）
+## 版本演进（Changelog）
 
-1. **纯工具定位**：本项目仅为 PPT 模板自动化排版与渲染工具，仓库本身**不内置、不存储也不分发**任何真实高校、政府机关或企业的校徽、商标及受版权保护的图片素材。
-2. **素材合规要求**：用户在使用本工具通过网络检索或本地导入校徽、Logo 及建筑风景图片时，请确保仅用于个人学习、学术答辩或已获授权的内部汇报场景，并严格遵守对应机构的视觉形象（VI）使用规范及图片版权协议（推荐优先使用官方公开素材及 Wikimedia Commons / Unsplash 等开放许可图源）。
-3. **字体合规**：本项目内置的空白母版骨架仅使用免费开源可商用字体（如 Noto Sans SC / 思源黑体、Noto Serif SC / 思源宋体）。
+- **v0.1–v0.4**：搭建 `color_engine` / `image_processor` / `ppt_builder` 基础渲染链路与模块化逻辑图示。
+- **v1.0**：引入 11 套 ECMA-376 原生 `Slide Layouts` 真母版、4 套风格皮肤 + 4 套汇报场景、开放联想灵魂文化底纹、双联名 Logo + 校训支持、以及 5 大并列风格中的 `cinematic`（6 种色彩基调 + 14 页画册 + 原生电影正文母版 + 全局图片零重复分配器）。
+- **v2.0**：新增 `svg_to_pptx.py` 与 6 套咨询级 SVG 矢量原型库（23 页可扩展）、`pptx_motion.py`（Morph/Fade 转场与错峰动画）、`brand_pack_exporter.py`（Brand/Style/Layout 人机双生态规范包）、`thumbnail_wall.py`（4×N 全景缩略图墙）以及 `qa_checker.py` 碰撞与 OpenXML 完整性门禁。
+- **v2.1**：新增国内免 VPN 友好型 `fetch_assets.py`（水印/非本部双黑名单、1 张联系表省 80%+ Token、本地缓存与 1 轮熔断兜底）。
+
+---
+
+## 开源协议与免责声明（License & Disclaimer）
+
+- **开源协议**：本项目代码与内置 SVG 矢量原型库采用 **[MIT License](./LICENSE)** 开源，可自由使用、修改与二次分发。
+- **纯工具定位**：本仓库**不内置、不存储、不分发**任何真实高校、政府机关或企业的校徽、商标及受版权保护的图片素材（`workspace/` 与 `output/` 已在 `.gitignore` 中严格排除）。
+- **素材与 VI 合规**：用户在使用 `fetch_assets.py` 或本地导入校徽、Logo 及实景图片时，请确保遵守对应机构的视觉形象（VI）规范及图片版权协议（本工具已内置商业水印图库域名黑名单，仍建议优先使用用户自有素材、机构官方公开素材或 CC/开放许可图源，并仅用于学习、学术答辩或已获授权的汇报场景）。
+- **字体合规**：底层 `theme1.xml` 与母版默认采用免费开源可商用字体 **`Noto Sans SC`（思源黑体）**。
 
 ---
 
 ## 致谢与灵感来源（Acknowledgements）
 
-本项目为独立编写的开源代码，在架构设计、OOXML 视觉材质、配色算法与咨询级版式规范上受到以下优秀开源项目的启发，特此致谢：
+本项目为独立编写的开源代码，在架构设计、OOXML 视觉与动效、SVG 矢量编译、双生态解耦与排版规范上受到以下优秀开源项目的启发，特此致谢：
 
-- [GongRzhe/Office-PowerPoint-MCP-Server](https://github.com/GongRzhe/Office-PowerPoint-MCP-Server) — 启发了通过底层 OOXML 注入柔和阴影（`a:outerShdw`）、线性渐变（`a:gradFill`）与半透明材质的视觉增强方案
+- **ppt-master** — 启发了 SVG → 原生可编辑 PPTX 矢量编译、OOXML 翻页转场动效、Brand/Style/Layout 人机双生态模板规范、全景缩略图总览墙及元素碰撞质检思路
+- [GongRzhe/Office-PowerPoint-MCP-Server](https://github.com/GongRzhe/Office-PowerPoint-MCP-Server) — 启发了底层 OOXML 柔和阴影（`a:outerShdw`）、线性渐变（`a:gradFill`）与半透明材质的视觉增强方案
 - [likaku/Mck-ppt-design-skill](https://github.com/likaku/Mck-ppt-design-skill) — 启发了麦肯锡咨询风行动标题（Action Title）、克制留白与结构化卡片排版体系
 - [billLiao/PPT-Design-Skill](https://github.com/billLiao/PPT-Design-Skill) — 启发了杂志风 / 瑞士网格（Swiss Grid）字号阶梯与设计令牌思路
 - [Ameyanagi/easypptx](https://github.com/Ameyanagi/easypptx) — 启发了网格化卡片与对称布局规范

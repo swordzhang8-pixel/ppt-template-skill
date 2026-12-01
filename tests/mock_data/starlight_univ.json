@@ -2,20 +2,32 @@
   "org_name": "星辰大学",
   "org_name_en": "STARLIGHT UNIVERSITY",
   "org_type": "university",
+  "scenario": "general",
+  "motto": "求真务实 · 逐光致远",
   "style": "academic",
+  "cinematic_tone": "auto",
+  "include_svg_diagrams": true,
+  "motion": {
+    "enabled": true,
+    "transition": "morph",
+    "animate_elements": false
+  },
+  "export_brand_pack": true,
+  "generate_thumbnail_wall": true,
   "colors": {
     "primary": "#1B3B6F",
     "secondary": "#2E619E",
-    "accent": "#D9A441",
+    "accent": "#C99A3B",
     "bg_light": "#F5F7FA",
     "text_dark": "#162032",
     "source": "user_custom"
   },
   "assets": {
     "logo_path": null,
-    "logo_badge": true,
+    "secondary_logo_path": null,
+    "wordmark_path": null,
     "cover_bg_path": null,
-    "section_bg_path": null,
+    "landmark_paths": [],
     "bg_overlay_opacity": 0.55
   },
   "output_path": "./output/starlight_university_template.pptx"

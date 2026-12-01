@@ -12,6 +12,8 @@ workspace/
 output/
 tmp/
 *.pdf
+*_brand_pack/
+*_overview.png
 
 # OS & Editor
 .DS_Store
