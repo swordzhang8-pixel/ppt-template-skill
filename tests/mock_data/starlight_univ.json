@@ -1,0 +1,22 @@
+{
+  "org_name": "星辰大学",
+  "org_name_en": "STARLIGHT UNIVERSITY",
+  "org_type": "university",
+  "style": "academic",
+  "colors": {
+    "primary": "#1B3B6F",
+    "secondary": "#2E619E",
+    "accent": "#D9A441",
+    "bg_light": "#F5F7FA",
+    "text_dark": "#162032",
+    "source": "user_custom"
+  },
+  "assets": {
+    "logo_path": null,
+    "logo_badge": true,
+    "cover_bg_path": null,
+    "section_bg_path": null,
+    "bg_overlay_opacity": 0.55
+  },
+  "output_path": "./output/starlight_university_template.pptx"
+}

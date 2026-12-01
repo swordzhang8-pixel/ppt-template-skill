@@ -1,0 +1,13 @@
+# Core PPTX & XML manipulation
+python-pptx>=1.0.2
+lxml>=5.3.0
+
+# Image processing & color extraction
+Pillow>=10.4.0
+colorthief>=0.2.1
+
+# Config validation
+jsonschema>=4.23.0
+
+# Optional: preview rendering (requires LibreOffice installed on system)
+# pymupdf>=1.24.0
