@@ -53,7 +53,9 @@ An open-source **Agent Skill + deterministic Python rendering engine** that turn
      - `clean_master.pptx` (**0-slide clean master** preserving `theme1.xml` & all 11 native layouts — downstream AI agents like `ppt-master` can `add_slide` directly with zero slide-deletion bugs);
      - `assets/` (transparent, flood-fill background-removed brand seals/wordmarks);
      - `brand.json`, `style.json` (with `svg_palette` & content safe box), `layouts.json` (with `semantic_layout_map`), and `AGENT_PROMPT.md`.
-6. **Low-Token Asset Sourcing, Thumbnail Walls & 6-Rule QA Gate**
+6. **Reference Template Rebranding (`scripts/template_rebrander.py`)**
+   - Already have a favorite `.pptx` template from GitHub or a designer? Pass it via `reference_template.path` to either **rebrand it in-place** (`rebrand_inplace`: patches `theme1.xml`, intelligently remaps hardcoded brand-color clusters while protecting black/white/gray text legibility, and injects your auto-trimmed hollow seal) or **extract its visual mood** (`style_extract`) to regenerate a fresh 23-slide / 14-slide native master deck.
+7. **Low-Token Asset Sourcing, Thumbnail Walls & 6-Rule QA Gate**
    - `scripts/fetch_assets.py`: Batch photo fetcher with watermark-domain & off-entity blacklists, MD5 deduplication, local manifest caching, 1-round fuse, and a single numbered **`contact_sheet.png`** (cuts multimodal image-inspection tokens by 80%+).
    - `scripts/thumbnail_wall.py`: Auto-generates a `4×N` overview PNG for instant visual review.
    - `scripts/qa_checker.py`: 6 automated gates — pixel-sampled WCAG contrast, anti-chromostereopsis color clash check, safe-zone boundary check, master & unique-background check, **text bounding-box collision detection**, and **strict OpenXML XSD integrity** (prevents PowerPoint repair prompts).

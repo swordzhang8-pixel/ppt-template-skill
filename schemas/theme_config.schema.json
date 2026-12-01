@@ -89,6 +89,19 @@
         "custom_motif_path": { "type": ["string", "null"], "description": "可选：自定义单位灵魂符号透明线稿 PNG（引擎自动按主题色重染并降至极淡透明度锁进母版）" }
       }
     },
+    "reference_template": {
+      "type": "object",
+      "properties": {
+        "path": { "type": ["string", "null"], "description": "外部参考 .pptx 模板路径（来自 GitHub 或本地收藏）" },
+        "mode": {
+          "type": "string",
+          "enum": ["rebrand_inplace", "style_extract"],
+          "default": "rebrand_inplace",
+          "description": "rebrand_inplace(保真换肤：保留原模板版式并将 theme1.xml 与硬编码色智能重染为机构VI色 + 注入去背校徽) / style_extract(提取明暗风格基因后用本引擎全新生成)"
+        }
+      },
+      "description": "可选：基于用户提供的外部好看 .pptx 模板进行机构化换肤或风格迁移"
+    },
     "include_svg_diagrams": {
       "type": "boolean",
       "default": true,

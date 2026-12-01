@@ -73,6 +73,7 @@ from layouts.scenarios import get_scenario
 from layouts.skins import get_skin
 from pptx_motion import apply_deck_motion
 from svg_to_pptx import build_svg_palette, list_svg_diagram_templates, parse_svg_metadata, render_svg_to_slide
+from template_rebrander import analyze_reference_template, rebrand_reference_pptx
 from thumbnail_wall import generate_thumbnail_wall
 
 SCHEMA_PATH = PROJECT_ROOT / "schemas" / "theme_config.schema.json"
@@ -251,6 +252,41 @@ def build_template(config: Dict[str, Any]) -> Path:
         colors = resolve_colors(org_type=config.get("org_type", "general"), logo_path=logo_raw, topic=topic or None)
     else:
         colors = {**derive_palette(colors["primary"], source=colors.get("source", "user_custom")), **colors}
+
+    # 检查是否传入了外部参考模板（GitHub 开源模板或用户本地 .pptx）
+    ref_cfg = config.get("reference_template") or {}
+    ref_path_raw = ref_cfg.get("path")
+    ref_mode = ref_cfg.get("mode", "rebrand_inplace")
+    if ref_path_raw and Path(ref_path_raw).exists():
+        ref_path = Path(ref_path_raw).resolve()
+        if ref_mode == "rebrand_inplace":
+            with tempfile.TemporaryDirectory(prefix="rebrand_") as rtmp:
+                info = rebrand_reference_pptx(
+                    ref_pptx=ref_path,
+                    output_path=output_path,
+                    colors=colors,
+                    org_name=config["org_name"],
+                    logo_path=Path(logo_raw) if (logo_raw and Path(logo_raw).exists()) else None,
+                    tmp_dir=Path(rtmp),
+                )
+            ref_skin = get_skin("tech_dark" if info["is_dark_reference"] else "academic", colors)
+            print(
+                f"[OK] 已基于外部参考模板 {ref_path.name} 完成高保真机构换肤（重染 {info['remapped_hardcoded_colors']} 处硬编码色 + theme1.xml + 校徽注入）：{output_path}"
+            )
+            if config.get("export_brand_pack", True):
+                svg_list = list_svg_diagram_templates(SVG_DIAGRAM_DIR)
+                pack_dir = export_brand_pack(output_path, config, colors, ref_skin, svg_list)
+                print(f"[OK] 已同步导出人机通用 Brand/Style/Layout 模板包（含 clean_master.pptx）：{pack_dir}")
+            if config.get("generate_thumbnail_wall", True):
+                wall_path = generate_thumbnail_wall(output_path)
+                print(f"[OK] 已生成 4xN 全景缩略图总览墙：{wall_path}")
+            return output_path
+        elif ref_mode == "style_extract":
+            ref_info = analyze_reference_template(ref_path)
+            config = dict(config)
+            config["style"] = ref_info["suggested_style"]
+            config["cinematic_tone"] = ref_info["suggested_cinematic_tone"]
+            print(f"[INFO] 已从参考模板 {ref_path.name} 提取风格基因 -> style={config['style']} (dark={ref_info['is_dark']})")
 
     # 若未显式指定风格且主题命中了推荐皮肤（如汇报植物 -> eco_fresh），自动切换最搭皮肤
     style = config.get("style")
