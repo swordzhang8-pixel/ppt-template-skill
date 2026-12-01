@@ -31,8 +31,7 @@
       "examples/starlight_university/assets/campus_04_courtyard.jpg",
       "examples/starlight_university/assets/campus_05_lawn.jpg",
       "examples/starlight_university/assets/campus_06_corridor.jpg"
-    ],
-    "bg_overlay_opacity": 0.55
+    ]
   },
   "output_path": "output/starlight_cinematic_navy_14slides.pptx"
 }

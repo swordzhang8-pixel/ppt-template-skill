@@ -274,7 +274,7 @@ Use `scripts/svg_to_pptx.py` with `style.json["svg_palette"]` to compile any of 
 ## 6. Post-Generation Motion & QA Gate (Mandatory)
 After generating all content slides into your output `.pptx`:
 1. Re-apply consistent slide transitions via `scripts/pptx_motion.py` (`apply_deck_motion(prs, style["motion"])`).
-2. Run `python scripts/qa_checker.py --pptx <your_final_deck.pptx>` to verify WCAG contrast, zero text collisions, and strict OpenXML integrity.
+2. Run `python scripts/qa_checker.py --pptx <your_final_deck.pptx>` to check estimated text contrast, text-box collisions, animation targets and known XML structure errors. Follow with a real render and visual review.
 """
     (target_dir / "AGENT_PROMPT.md").write_text(agent_md, encoding="utf-8")
     return target_dir

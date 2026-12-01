@@ -472,7 +472,7 @@ def build_template(config: Dict[str, Any]) -> Path:
 
             photo_sources.append({"slot": "cover", "sha256": source_identity(cover_src)})
             cover_bg_ready = make_editorial_cover_bg(
-                cover_src, tmp_path / "cover_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark
+                cover_src, tmp_path / "cover_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark, overlay_opacity=assets.get("bg_overlay_opacity")
             )
             sec_candidates_3 = list(sec_pool)
             for p in pool:
@@ -481,12 +481,12 @@ def build_template(config: Dict[str, Any]) -> Path:
             for idx in range(3):
                 src = sec_candidates_3[idx % len(sec_candidates_3)]
                 photo_sources.append({"slot": f"section_{idx+1}", "sha256": source_identity(src)})
-                sec_out = make_section_bg(src, tmp_path / f"section_{idx+1}.jpg", primary_hex=colors["primary"])
+                sec_out = make_section_bg(src, tmp_path / f"section_{idx+1}.jpg", primary_hex=colors["primary"], overlay_opacity=assets.get("bg_overlay_opacity"))
                 section_bgs_ready.append(sec_out)
 
             photo_sources.append({"slot": "ending", "sha256": source_identity(end_src)})
             ending_bg_ready = make_editorial_cover_bg(
-                end_src, tmp_path / "ending_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark
+                end_src, tmp_path / "ending_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark, overlay_opacity=assets.get("bg_overlay_opacity")
             )
 
             if len(pool) >= 2:
@@ -494,7 +494,10 @@ def build_template(config: Dict[str, Any]) -> Path:
                 for g_idx, g_size in enumerate(gallery_sizes):
                     used = {item["sha256"] for item in photo_sources}
                     available = [p for p in pool if source_identity(p) not in used]
-                    src = available[0] if available else pool[g_idx % len(pool)]
+                    if not available:
+                        print("[NOTE] No unused gallery photos remain; keeping editable image placeholders.")
+                        break
+                    src = available[0]
                     photo_sources.append({"slot": f"gallery_{g_idx+1}", "sha256": source_identity(src)})
                     g_img = crop_to_aspect(src, target_size=g_size)
                     g_out = tmp_path / f"gallery_{g_idx+1}.jpg"
@@ -540,7 +543,7 @@ def build_template(config: Dict[str, Any]) -> Path:
             motion_cfg = config.get("motion", {"enabled": True, "transition": "morph", "animate_elements": False})
             include_svg = bool(config.get("include_svg_diagrams", True))
             if style == "cinematic":
-                build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone, motion_cfg=motion_cfg)
+                build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone, motion_cfg=motion_cfg, overlay_opacity=assets.get("bg_overlay_opacity"))
                 patch_theme_xml(output_path, colors, theme_name=config["org_name"])
                 print(f"[OK] 已生成 14 页电影级全出血画册风 PPT 模板（基调: {cinematic_tone}，含原生电影正文母版与动效）并写入 theme1.xml：{output_path}")
             else:
@@ -563,12 +566,37 @@ def build_template(config: Dict[str, Any]) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build 16-slide organization-branded PPTX template.")
+    parser = argparse.ArgumentParser(description="Build an organization-branded PPTX template and optionally run technical QA.")
     parser.add_argument("--config", required=True, help="Path to theme_config.json")
+    parser.add_argument("--qa", action="store_true", help="Run technical QA after generation")
+    parser.add_argument("--require-unique-bg", action="store_true", help="Require photo backgrounds and unique photo sources")
+    parser.add_argument("--qa-report", type=Path, help="Save a JSON technical QA report")
     args = parser.parse_args()
 
     config = load_config(Path(args.config))
-    build_template(config)
+    if args.qa_report:
+        report_path = args.qa_report.resolve()
+        output_path = Path(config["output_path"])
+        if not output_path.is_absolute():
+            output_path = PROJECT_ROOT / output_path
+        if args.qa_report.suffix.lower() != ".json":
+            parser.error("--qa-report must use a .json filename")
+        if report_path in (Path(args.config).resolve(), output_path.resolve()):
+            parser.error("--qa-report must differ from the config and PPTX output")
+    output = build_template(config)
+    if args.qa or args.require_unique_bg or args.qa_report:
+        from qa_checker import run_qa_check
+        ok, issues = run_qa_check(output, require_unique_backgrounds=args.require_unique_bg)
+        if args.qa_report:
+            args.qa_report.parent.mkdir(parents=True, exist_ok=True)
+            report = {"pptx": str(output), "technical_qa": "passed" if ok else "failed",
+                      "issues": issues, "visual_review": "pending"}
+            args.qa_report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        if not ok:
+            for issue in issues:
+                print(issue)
+            raise SystemExit(1)
+        print("[PASS] Technical QA passed. Rendered visual review is pending.")
 
 
 if __name__ == "__main__":

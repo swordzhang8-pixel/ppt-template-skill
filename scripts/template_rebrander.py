@@ -2,7 +2,7 @@
 外部参考模板机构化换肤与风格提取引擎（Reference Template Rebrander，v2.3）
 支持用户传入任意外部 .pptx 模板（如 GitHub 开源模板或本地收藏模板），提供两种工作模式：
 1. rebrand_inplace（保真换肤，默认）：
-   - 100% 保留原模板的精美版式、矢量图形、图表与动画骨架；
+   - 保留原模板的版式、矢量图形、图表及图片形状的动画引用；
    - 注入目标机构的 ppt/theme/theme1.xml 标准色板与开源字体；
    - 智能扫描原模板所有硬编码 <a:srgbClr>（跳过黑/白/中性灰保护文字可读性），将原主色簇/点缀色簇平滑映射为机构主色/副色/点缀色；
    - 在封面与母版安全区自动注入去背且暗底自动镂空变白的机构校徽与品牌页脚标识。
@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import colorsys
 import copy
-import shutil
+import os
+import tempfile
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -123,7 +124,7 @@ def analyze_reference_template(ref_pptx: Path) -> Dict[str, Any]:
     }
 
 
-def rebrand_reference_pptx(
+def _rebrand_reference_pptx(
     ref_pptx: Path,
     output_path: Path,
     colors: Dict[str, str],
@@ -225,7 +226,7 @@ def rebrand_reference_pptx(
 
             zout.writestr(item, data)
 
-    shutil.move(str(tmp_zip), str(output_path))
+    os.replace(tmp_zip, output_path)
 
     # 替换外部模板中的大型占位照片为目标机构实景大片 + 注入去背校徽
     valid_photos = [p for p in (landmark_paths or []) if p and p.exists()]
@@ -334,3 +335,33 @@ def rebrand_reference_pptx(
         "replaced_photos": replaced_photos,
         "output_path": str(output_path),
     }
+
+
+def rebrand_reference_pptx(
+    ref_pptx: Path,
+    output_path: Path,
+    colors: Dict[str, str],
+    org_name: str,
+    logo_path: Optional[Path] = None,
+    landmark_paths: Optional[List[Path]] = None,
+    tmp_dir: Optional[Path] = None,
+    skip_logo_bg_removal: bool = False,
+) -> Dict[str, Any]:
+    """Publish a completed rebrand atomically, including when input equals output."""
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".rebrand-", dir=output_path.parent) as transaction:
+        stage = Path(transaction) / "result.pptx"
+        info = _rebrand_reference_pptx(
+            ref_pptx=Path(ref_pptx), output_path=stage, colors=colors,
+            org_name=org_name, logo_path=logo_path, landmark_paths=landmark_paths,
+            tmp_dir=Path(transaction), skip_logo_bg_removal=skip_logo_bg_removal,
+        )
+        with zipfile.ZipFile(stage) as archive:
+            damaged_part = archive.testzip()
+            if damaged_part:
+                raise ValueError(f"Damaged PPTX part: {damaged_part}")
+        Presentation(str(stage))
+        os.replace(stage, output_path)
+    info["output_path"] = str(output_path)
+    return info

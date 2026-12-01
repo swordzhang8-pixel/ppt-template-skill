@@ -90,7 +90,7 @@
           "items": { "type": "string" },
           "description": "多张标志性建筑/校园风景图路径列表：自动分配给封面、各章节页、图文画廊与致谢封底，避免重复单调"
         },
-        "bg_overlay_opacity": { "type": "number", "minimum": 0.0, "maximum": 0.95, "default": 0.55 },
+        "bg_overlay_opacity": { "type": "number", "minimum": 0.0, "maximum": 0.95, "description": "Optional built-in background tint strength before the text safety gradient. Omit to use each style's original tint." },
         "custom_motif_path": { "type": ["string", "null"], "description": "可选：自定义单位灵魂符号透明线稿 PNG（引擎自动按主题色重染并降至极淡透明度锁进母版）" }
       }
     },

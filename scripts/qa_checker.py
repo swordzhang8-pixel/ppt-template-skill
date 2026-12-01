@@ -222,13 +222,44 @@ def _font_values(paragraph, run, shape, palette):
     return color or palette.get("tx1", "#000000"), size or 14.0
 
 
+def _check_xml_structure(pptx_path: Path) -> List[str]:
+    """Check XML before parsing font sizes and other typed Office properties."""
+    issues = []
+    valid_order = ["defPPr"] + [f"lvl{k}pPr" for k in range(1, 10)] + ["extLst"]
+    with zipfile.ZipFile(pptx_path) as archive:
+        for name in archive.namelist():
+            if not name.endswith((".xml", ".rels")):
+                continue
+            try:
+                root = etree.fromstring(archive.read(name))
+            except etree.XMLSyntaxError as exc:
+                issues.append(f"[FAIL][OpenXML] {name}: {exc}")
+                continue
+            for node in root.xpath(".//*[@sz]"):
+                size_value = node.get("sz", "")
+                if etree.QName(node).namespace == NS_A and not (size_value.isascii() and size_value.isdigit()):
+                    issues.append(f"[FAIL][OpenXML] {name}: 非整数字号 {node.get('sz')}")
+            for ls in root.xpath(".//*[local-name()='lstStyle']"):
+                tags = [etree.QName(child).localname for child in ls]
+                indices = [valid_order.index(tag) if tag in valid_order else -1 for tag in tags]
+                if -1 in indices or indices != sorted(set(indices)):
+                    issues.append(f"[FAIL][OpenXML] {name}: lstStyle 子节点顺序非法")
+    return issues
+
+
 def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False,
                  require_bg_photo: bool = False, mode: str = "auto") -> Tuple[bool, List[str]]:
     from photo_sources import read_photo_sources
     issues = []
     if not pptx_path.exists():
         return False, [f"[FAIL] 文件不存在: {pptx_path}"]
-    prs = Presentation(str(pptx_path))
+    try:
+        issues = _check_xml_structure(pptx_path)
+        if issues:
+            return False, issues
+        prs = Presentation(str(pptx_path))
+    except (zipfile.BadZipFile, KeyError, ValueError, etree.XMLSyntaxError) as exc:
+        return False, [f"[FAIL][OpenXML] {exc}"]
     all_layouts = [layout for master in prs.slide_masters for layout in master.slide_layouts]
     names = [layout.name for layout in all_layouts]
     if mode == "auto":
@@ -370,25 +401,6 @@ def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False,
             # Color alone cannot distinguish a legitimate black logo from a damaged one.
             # Original/processed image comparison belongs to preparation and visual review.
 
-    # These are bounded structural checks, not a full ECMA-376 XSD validator.
-    valid_order = ["defPPr"] + [f"lvl{k}pPr" for k in range(1, 10)] + ["extLst"]
-    with zipfile.ZipFile(pptx_path) as archive:
-        for name in archive.namelist():
-            if not name.endswith((".xml", ".rels")):
-                continue
-            try:
-                root = etree.fromstring(archive.read(name))
-            except etree.XMLSyntaxError as exc:
-                issues.append(f"[FAIL][OpenXML] {name}: {exc}")
-                continue
-            for node in root.xpath(".//*[@sz]"):
-                if etree.QName(node).namespace == NS_A and not node.get("sz", "").isdigit():
-                    issues.append(f"[FAIL][OpenXML] {name}: 非整数字号 {node.get('sz')}")
-            for ls in root.xpath(".//*[local-name()='lstStyle']"):
-                tags = [etree.QName(child).localname for child in ls]
-                indices = [valid_order.index(tag) if tag in valid_order else -1 for tag in tags]
-                if -1 in indices or indices != sorted(set(indices)):
-                    issues.append(f"[FAIL][OpenXML] {name}: lstStyle 子节点顺序非法")
     return not issues, issues
 
 

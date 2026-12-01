@@ -134,14 +134,37 @@ def render_svg_to_slide(
     svg_text = _apply_palette_tokens(raw_text, palette)
     root = etree.fromstring(svg_text.encode("utf-8"))
 
+    supported = {"svg", "g", "rect", "circle", "ellipse", "polygon", "line", "text", "tspan", "title", "desc"}
+    unsupported = set()
+    for node in root.iter():
+        if not isinstance(node.tag, str):
+            continue
+        tag = etree.QName(node).localname
+        if tag not in supported:
+            unsupported.add(tag)
+        if node.get("style"):
+            unsupported.add("inline style")
+        transform = node.get("transform")
+        if transform and not _TRANSLATE_RE.fullmatch(transform.strip()):
+            unsupported.add(f"transform={transform}")
+        if tag == "g" and any(node.get(key) is not None for key in ("fill", "stroke", "opacity", "font-size")):
+            unsupported.add("inherited group styles")
+    if unsupported:
+        raise ValueError(f"{svg_path.name}: unsupported SVG features: {', '.join(sorted(unsupported))}")
+
     vb = root.get("viewBox")
     if vb:
         parts = [float(x) for x in re.split(r"[\s,]+", vb.strip()) if x]
-        vb_x, vb_y, vb_w, vb_h = parts[0], parts[1], parts[2], parts[3]
+        if len(parts) != 4:
+            raise ValueError(f"{svg_path.name}: viewBox requires four numbers")
+        vb_x, vb_y, vb_w, vb_h = parts
     else:
         vb_x, vb_y = 0.0, 0.0
         vb_w = _parse_float(root.get("width"), 1200.0)
         vb_h = _parse_float(root.get("height"), 500.0)
+
+    if vb_w <= 0 or vb_h <= 0:
+        raise ValueError(f"{svg_path.name}: SVG dimensions must be positive")
 
     scale = min(width / max(1e-6, vb_w), height / max(1e-6, vb_h))
     rendered_w = vb_w * scale
@@ -302,6 +325,8 @@ def render_svg_to_slide(
             created += 1
 
     walk(root)
+    if not created:
+        raise ValueError(f"{svg_path.name}: SVG contains no renderable shapes")
     return created
 
 

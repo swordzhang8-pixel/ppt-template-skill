@@ -31,6 +31,8 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import colorsys
 import hashlib
 import tempfile
@@ -230,11 +232,17 @@ def _make_cinematic_photo(
     pal: CinematicPalette,
     mode: str = "vignette",
     size: tuple[int, int] = (1920, 1080),
+    overlay_opacity: Optional[float] = None,
 ) -> Path:
     """将全出血实景图平滑融入当前电影基调色 pal.bg（支持任意深色基调或亮白宣纸基调）。"""
     w, h = size
     base = crop_to_aspect(src_path, target_size=size).convert("RGBA")
     br, bg, bb = hex_to_rgb(pal.bg)
+    if overlay_opacity is not None:
+        if not 0 <= overlay_opacity <= 0.95:
+            raise ValueError("overlay_opacity must be between 0 and 0.95")
+        tint = Image.new("RGBA", size, (br, bg, bb, round(255 * overlay_opacity)))
+        base = Image.alpha_composite(base, tint)
 
     if mode == "vignette":
         line = Image.new("RGBA", (1, h))
@@ -426,8 +434,10 @@ def build_cinematic_deck(
     output_path: Path,
     tone: str = "auto",
     motion_cfg: Optional[Dict[str, Any]] = None,
+    overlay_opacity: Optional[float] = None,
 ) -> None:
     """构建 14 页电影级全出血画册风 PPT（支持 6 种色彩基调，注入原生电影正文母版，全局图片去重分配）。"""
+    render_photo = partial(_make_cinematic_photo, overlay_opacity=overlay_opacity)
     prs = ctx.prs
     sc = ctx.active_scenario
     pal = get_cinematic_palette(tone, ctx.colors)
@@ -443,8 +453,8 @@ def build_cinematic_deck(
 
         p_cover = pool.next()
         p_sec = pool.next(avoid={p_cover} if p_cover else None)
-        cover_bg = _make_cinematic_photo(p_cover, td / "master_cover.jpg", pal, mode="vignette") if p_cover else None
-        sec_bg = _make_cinematic_photo(p_sec, td / "master_sec.jpg", pal, mode="fade_left") if p_sec else None
+        cover_bg = render_photo(p_cover, td / "master_cover.jpg", pal, mode="vignette") if p_cover else None
+        sec_bg = render_photo(p_sec, td / "master_sec.jpg", pal, mode="fade_left") if p_sec else None
 
         # 一次性向 .pptx 底层注入原生电影母版（按 Ctrl+M 新建幻灯片自动套用对应主题的「02_电影标准正文页」）
         setup_cinematic_master_layouts(ctx, pal, cover_bg=cover_bg, section_bg=sec_bg)
@@ -529,7 +539,7 @@ def build_cinematic_deck(
         s6 = prs.slides.add_slide(layout_canvas)
         p_s6 = pool.next(avoid={p_s5} if p_s5 else None)
         if p_s6:
-            bg6 = _make_cinematic_photo(p_s6, td / "s6.jpg", pal, mode="fade_left")
+            bg6 = render_photo(p_s6, td / "s6.jpg", pal, mode="fade_left")
             s6.shapes.add_picture(str(bg6), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_text(s6, 0.72, 1.45, 5.8, 0.45, f"{ctx.org_name}  |  SYSTEM ARCHITECTURE", size=17, color=pal.text_main, bold=True)
@@ -580,7 +590,7 @@ def build_cinematic_deck(
         s8 = prs.slides.add_slide(layout_canvas)
         p_s8 = pool.next(avoid={p_s7} if p_s7 else None)
         if p_s8:
-            bg8 = _make_cinematic_photo(p_s8, td / "s8.jpg", pal, mode="fade_left")
+            bg8 = render_photo(p_s8, td / "s8.jpg", pal, mode="fade_left")
             s8.shapes.add_picture(str(bg8), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_text(s8, 0.72, 1.25, 5.8, 0.50, f'"{sc.sec2_title}"', size=21, color=pal.text_main, bold=True)
@@ -617,7 +627,7 @@ def build_cinematic_deck(
         for idx, (num, title_t, desc_t, src_p) in enumerate(triptych_meta):
             x = 0.72 + idx * (card_w + gap)
             if src_p:
-                tp = _make_cinematic_photo(src_p, td / f"s9_t{idx}.jpg", pal, mode="fade_bottom", size=(740, 1020))
+                tp = render_photo(src_p, td / f"s9_t{idx}.jpg", pal, mode="fade_bottom", size=(740, 1020))
                 s9.shapes.add_picture(str(tp), Inches(x), Inches(1.16), width=Inches(card_w), height=Inches(5.26))
             _add_rect(s9, x + 0.22, 4.92, 0.42, 0.02, pal.text_main)
             _add_text(s9, x + 0.22, 5.04, 1.2, 0.32, num, size=11, color=pal.text_muted, bold=True)
@@ -651,7 +661,7 @@ def build_cinematic_deck(
         s11 = prs.slides.add_slide(layout_canvas)
         p_s11 = pool.next(avoid={p for p in s10_photos if p is not None})
         if p_s11:
-            bg11 = _make_cinematic_photo(p_s11, td / "s11_full.jpg", pal, mode="fade_bottom", size=(1920, 1080))
+            bg11 = render_photo(p_s11, td / "s11_full.jpg", pal, mode="fade_bottom", size=(1920, 1080))
             s11.shapes.add_picture(str(bg11), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
         _add_rect(s11, 0.72, 4.92, 0.65, 0.025, pal.text_main)
         _add_text(s11, 0.72, 5.10, 5.8, 0.85, "FULL-BLEED\nCINEMA FEATURE", size=24, color=pal.text_main, bold=True, line_spacing=1.12)
@@ -666,7 +676,7 @@ def build_cinematic_deck(
         s12 = prs.slides.add_slide(layout_canvas)
         p_s12 = pool.next(avoid={p_s11} if p_s11 else None)
         if p_s12:
-            bg12 = _make_cinematic_photo(p_s12, td / "s12.jpg", pal, mode="fade_right")
+            bg12 = render_photo(p_s12, td / "s12.jpg", pal, mode="fade_right")
             s12.shapes.add_picture(str(bg12), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_text(s12, 6.8, 0.95, 5.8, 0.48, "MILESTONES & IMPACT", size=20, color=pal.text_main, bold=True, align=PP_ALIGN.RIGHT)
@@ -705,7 +715,7 @@ def build_cinematic_deck(
         end_avoid = {p for p in [p_cover, *s13_photos] if p is not None}
         p_end = pool.next(avoid=end_avoid)
         if p_end:
-            bg14 = _make_cinematic_photo(p_end, td / "s14.jpg", pal, mode="vignette")
+            bg14 = render_photo(p_end, td / "s14.jpg", pal, mode="vignette")
             s14.shapes.add_picture(str(bg14), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_centered_brand(s14, ctx, pal, top=2.35, height=0.95)

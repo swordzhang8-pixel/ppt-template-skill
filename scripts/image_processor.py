@@ -632,6 +632,7 @@ def make_editorial_cover_bg(
     primary_hex: str,
     dark_mode: bool = False,
     target_size: Tuple[int, int] = (1920, 1080),
+    overlay_opacity: Optional[float] = None,
 ) -> Path:
     """
     杂志级「建筑主体自动右移 + 平滑 S 曲线羽化融合」封面底图：
@@ -644,7 +645,9 @@ def make_editorial_cover_bg(
     cr, cg, cb = hex_to_rgb(canvas_hex)
     pr, pg, pb = hex_to_rgb(primary_hex)
 
-    tint_alpha = 52 if dark_mode else 20
+    if overlay_opacity is not None and not 0 <= overlay_opacity <= 0.95:
+        raise ValueError("overlay_opacity must be between 0 and 0.95")
+    tint_alpha = round(255 * overlay_opacity) if overlay_opacity is not None else (52 if dark_mode else 20)
     photo = Image.alpha_composite(photo, Image.new("RGBA", (w, h), (pr, pg, pb, tint_alpha)))
 
     mask_line = Image.new("RGBA", (w, 1))
@@ -677,6 +680,7 @@ def make_section_bg(
     output_path: str | Path,
     primary_hex: str,
     target_size: Tuple[int, int] = (1920, 1080),
+    overlay_opacity: Optional[float] = None,
 ) -> Path:
     """章节过渡页深邃氛围底图：深主色平滑融合右侧通透建筑。"""
     pr, pg, pb = hex_to_rgb(primary_hex)
@@ -688,6 +692,7 @@ def make_section_bg(
         primary_hex=primary_hex,
         dark_mode=True,
         target_size=target_size,
+        overlay_opacity=overlay_opacity,
     )
 
 
