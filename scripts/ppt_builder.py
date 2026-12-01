@@ -425,7 +425,7 @@ def build_template(config: Dict[str, Any]) -> Path:
             if style == "cinematic":
                 build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone)
                 patch_theme_xml(output_path, colors, theme_name=config["org_name"])
-                print(f"[OK] 已生成 10 页电影级全出血画册风 PPT 模板（基调: {cinematic_tone}）并写入 theme1.xml：{output_path}")
+                print(f"[OK] 已生成 14 页电影级全出血画册风 PPT 模板（基调: {cinematic_tone}，含原生电影正文母版）并写入 theme1.xml：{output_path}")
             else:
                 _generate_17_slide_deck(ctx, output_path)
                 patch_theme_xml(output_path, colors, theme_name=config["org_name"])

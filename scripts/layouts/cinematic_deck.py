@@ -8,17 +8,25 @@
 - crimson  : 深邃暗绛红（政务/文化/庆典）
 - ivory    : 宣纸亮白画册风（白天投影仪同样高级的亮色电影画册）
 
-10 页电影大片级构图节奏：
-  01. 居中电影海报封面 (Hero Centered)
-  02. 全出血沉浸左文右景 (Full-Bleed Editorial)
-  03. 纯色左栏超大数字 KPI + 右侧 60% 全出血大图 (Split Big Numbers)
-  04. 左侧文字 + 极简无竖线横线参数表 + 右侧暗融/羽化大图 (Minimal Spec Lines)
-  05. 左侧 58% 全出血大图 + 右侧 42% 单色原生柱状图 (Left Photo + Right Mono Chart)
-  06. 全出血大图 + 左侧要点 + 底部实心圆环百分比徽章 (Circle KPI Badges)
-  07. 全出血大图 + 右对齐编年/业务要点流 (Right-Aligned Overlay)
-  08. 左栏（带极简细框胶囊标）+ 右侧双竖图画廊 (Dual Vertical Editorial Gallery)
-  09. 窄左栏 + 65% 满幅震撼实景特写 (Narrow Text + Wide Visual)
-  10. 电影海报级居中致谢封底 (Cinematic Ending)
+并同步向 .pptx 底层注入原生电影母版版式（Slide Layouts）：
+- 用户按 Ctrl+M 或点击「新建幻灯片」默认自动生成对应主题色彩的「02_电影标准正文页」
+- 下拉「新建幻灯片 ▾」还可选「04_电影双栏正文页」「05_电影对比正文页」「06_电影自由正文页」「08_电影图文混排页」「03_电影沉浸章节页」等
+
+14 页电影大片级构图节奏：
+  01. 居中电影海报封面 (Hero Centered — 绑定 Layout 0)
+  02. 全出血沉浸左文右景章节页 (Full-Bleed Editorial — 绑定 Layout 2)
+  03. 统一电影风标准正文页 (Unified Cinematic Content — 绑定 Layout 1，新建幻灯片默认版式)
+  04. 统一电影风双栏正文页 (Unified Two-Column Content — 绑定 Layout 3)
+  05. 纯色左栏超大数字 KPI + 右侧 60% 全出血大图 (Split Big Numbers)
+  06. 左侧文字 + 极简无竖线横线参数表 + 右侧暗融/羽化大图 (Minimal Spec Lines)
+  07. 左侧 58% 全出血大图 + 右侧 42% 单色原生柱状图 (Left Photo + Right Mono Chart)
+  08. 全出血大图 + 左侧要点 + 底部实心圆环百分比徽章 (Circle KPI Badges)
+  09. 电影宽银幕三联画摄影墙 (Cinematic Triptych Gallery)
+  10. 不对称画册双图策展页 (Asymmetric Editorial Diptych)
+  11. 满幅电影字幕式视觉特写页 (Full-Bleed Cinema Letterbox Showcase)
+  12. 全出血大图 + 右对齐编年/业务要点流 (Right-Aligned Overlay)
+  13. 左栏（极简细框胶囊标）+ 右侧双竖图画廊 (Dual Vertical Editorial Gallery)
+  14. 电影海报级居中致谢封底 (Cinematic Ending)
 """
 
 from __future__ import annotations
@@ -39,6 +47,13 @@ from pptx.util import Inches, Pt
 
 from color_engine import hex_to_rgb, rgb_to_hex
 from image_processor import crop_to_aspect
+from layouts.master_layouts import (
+    IDX_CONTENT_STANDARD,
+    IDX_CONTENT_TWO_COL,
+    IDX_COVER,
+    IDX_SECTION_A,
+    setup_cinematic_master_layouts,
+)
 from layouts.primitives import FONT_MAIN, RenderContext, add_picture_fit
 from ooxml_effects import set_corner_radius, set_line_alpha
 
@@ -269,6 +284,24 @@ def _make_cinematic_photo(
             px.append((br, bg, bb, alpha))
         line.putdata(px)
         overlay = line.resize((w, h), Image.Resampling.BILINEAR)
+    elif mode == "fade_bottom":
+        line = Image.new("RGBA", (1, h))
+        px = []
+        for y in range(h):
+            t = y / max(1, h - 1)
+            if t <= 0.42:
+                alpha = 14 if not pal.is_dark else 24
+            elif t >= 0.86:
+                alpha = 248 if not pal.is_dark else 242
+            else:
+                u = (t - 0.42) / 0.44
+                smooth = u * u * (3 - 2 * u)
+                lo = 14 if not pal.is_dark else 24
+                hi = 248 if not pal.is_dark else 242
+                alpha = int(lo * (1 - smooth) + hi * smooth)
+            px.append((br, bg, bb, alpha))
+        line.putdata(px)
+        overlay = line.resize((w, h), Image.Resampling.BILINEAR)
     else:
         overlay = Image.new("RGBA", (w, h), (br, bg, bb, 24))
 
@@ -307,15 +340,42 @@ def _add_centered_brand(slide: Any, ctx: RenderContext, pal: CinematicPalette, t
         _add_text(slide, 2.0, top, 9.333, height, ctx.org_name, size=36, color=pal.text_main, bold=True, align=PP_ALIGN.CENTER)
 
 
+def _fill_ph(
+    slide: Any,
+    idx: int,
+    text: str,
+    size: float,
+    color: str,
+    bold: bool = False,
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    line_spacing: float = 1.45,
+) -> bool:
+    for ph in slide.placeholders:
+        if ph.placeholder_format.idx == idx:
+            tf = ph.text_frame
+            tf.clear()
+            tf.word_wrap = True
+            for li, line in enumerate(text.split("\n")):
+                p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+                p.text = line
+                p.alignment = align
+                p.line_spacing = line_spacing
+                p.font.name = FONT_MAIN
+                p.font.size = Pt(size)
+                p.font.bold = bold
+                p.font.color.rgb = _rgb(color)
+            return True
+    return False
+
+
 def build_cinematic_deck(
     ctx: RenderContext,
     raw_photos: List[Path],
     output_path: Path,
     tone: str = "auto",
 ) -> None:
-    """构建 10 页电影级全出血画册风 PPT（支持 6 种色彩基调）。"""
+    """构建 14 页电影级全出血画册风 PPT（支持 6 种色彩基调，并注入原生电影正文母版）。"""
     prs = ctx.prs
-    blank = prs.slide_layouts[6]
     sc = ctx.active_scenario
     pal = get_cinematic_palette(tone, ctx.colors)
 
@@ -325,67 +385,96 @@ def build_cinematic_deck(
     with tempfile.TemporaryDirectory(prefix="cinematic_") as tmp:
         td = Path(tmp)
 
-        # 01. 居中电影海报封面
-        s1 = prs.slides.add_slide(blank)
-        _set_bg(s1, pal.bg)
-        p0 = pick(0)
-        if p0:
-            bg1 = _make_cinematic_photo(p0, td / "s1.jpg", pal, mode="vignette")
-            s1.shapes.add_picture(str(bg1), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+        p0, p1, p2, p3 = pick(0), pick(1), pick(2), pick(3)
+        cover_bg = _make_cinematic_photo(p0, td / "master_cover.jpg", pal, mode="vignette") if p0 else None
+        sec_bg = _make_cinematic_photo(p1, td / "master_sec.jpg", pal, mode="fade_left") if p1 else None
 
+        # 一次性向 .pptx 底层注入原生电影母版（按 Ctrl+M 新建幻灯片自动套用对应主题的「02_电影标准正文页」）
+        setup_cinematic_master_layouts(ctx, pal, cover_bg=cover_bg, section_bg=sec_bg)
+
+        layout_cover = prs.slide_layouts[IDX_COVER]
+        layout_std = prs.slide_layouts[IDX_CONTENT_STANDARD]
+        layout_sec = prs.slide_layouts[IDX_SECTION_A]
+        layout_two = prs.slide_layouts[IDX_CONTENT_TWO_COL]
+        layout_canvas = prs.slide_layouts[6]
+
+        # 01. 居中电影海报封面（绑定 Layout 0，按 Ctrl+M 下一页自动生成「02_电影标准正文页」）
+        s1 = prs.slides.add_slide(layout_cover)
         _add_centered_brand(s1, ctx, pal, top=1.65, height=0.92)
-        _add_text(s1, 1.8, 2.95, 9.733, 1.35, sc.cover_title, size=38, color=pal.text_main, bold=True, align=PP_ALIGN.CENTER, line_spacing=1.22)
+        _fill_ph(s1, 0, sc.cover_title, size=38, color=pal.text_main, bold=True, align=PP_ALIGN.CENTER, line_spacing=1.22)
         motto_line = f'"{ctx.motto}"' if ctx.motto else f'"{ctx.org_name_en}"'
-        _add_text(s1, 2.2, 4.55, 8.933, 0.42, motto_line, size=12, color=pal.text_body, align=PP_ALIGN.CENTER)
-        _add_text(s1, 2.2, 5.08, 8.933, 0.55, f"{ctx.full_org_display}   ·   {sc.cover_meta_prefix}   ·   2026.12", size=10.5, color=pal.text_muted, align=PP_ALIGN.CENTER)
+        _fill_ph(s1, 1, motto_line, size=12, color=pal.text_body, align=PP_ALIGN.CENTER, line_spacing=1.35)
+        _add_text(s1, 2.2, 5.18, 8.933, 0.45, f"{ctx.full_org_display}   ·   {sc.cover_meta_prefix}   ·   2026.12", size=10.5, color=pal.text_muted, align=PP_ALIGN.CENTER)
 
-        # 02. 全出血左文右景沉浸页
-        s2 = prs.slides.add_slide(blank)
-        _set_bg(s2, pal.bg)
-        p1 = pick(1)
-        if p1:
-            bg2 = _make_cinematic_photo(p1, td / "s2.jpg", pal, mode="fade_left")
-            s2.shapes.add_picture(str(bg2), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
-
-        _add_text(s2, 0.72, 2.05, 5.4, 0.65, f'"{sc.sec1_title}"', size=24, color=pal.text_main, bold=True)
-        _add_text(
-            s2, 0.72, 2.88, 5.2, 2.30,
+        # 02. 全出血左文右景沉浸章节页（绑定 Layout 2）
+        s2 = prs.slides.add_slide(layout_sec)
+        _fill_ph(s2, 0, f'"{sc.sec1_title}"', size=26, color=pal.text_main, bold=True, line_spacing=1.25)
+        _fill_ph(
+            s2, 1,
             "以极具呼吸感的全出血实景大图作为叙事背景，彻底抛弃繁杂的装饰线条与色块盒子。\n\n"
             "左侧平滑融入主题基调保证文字极高可读性，右侧完整保留标志性建筑与光影纵深，呈现电影发布会级的沉浸体验。",
             size=13, color=pal.text_body, line_spacing=1.60,
         )
         _add_cinematic_footer(s2, ctx, pal)
 
-        # 03. 左栏超大数字 KPI + 右侧 60% 全出血大图
-        s3 = prs.slides.add_slide(blank)
-        _set_bg(s3, pal.bg)
-        p2 = pick(2)
+        # 03. 统一电影风标准正文页（NEW! 绑定 Layout 1: 02_电影标准正文页 — 新建幻灯片默认版式）
+        s3_std = prs.slides.add_slide(layout_std)
+        _fill_ph(s3_std, 0, "核心议题论述与结构化正文页", size=26, color=pal.text_main, bold=True, line_spacing=1.20)
+        _fill_ph(
+            s3_std, 1,
+            "•  原生母版驱动：在 PowerPoint / WPS 中直接按 Ctrl+M 或点击「新建幻灯片」，将自动生成本套电影主题标准正文页。\n"
+            "•  极简编辑体验：顶部机构微标、极细标尺线与页脚均锁死在母版层，正文区直接点击打字，绝不误拖背景元素。\n"
+            "•  视觉秩序克制：拒绝花哨边框与多余色块，依靠清晰的字号层级、宽裕行距与高对比配色呈现高端质感。\n"
+            "•  多版式自由切换：点击顶部「版式」可一键切换至「04_电影双栏正文页」「05_电影对比正文页」「08_电影图文混排页」。",
+            size=14, color=pal.text_body, line_spacing=1.75,
+        )
+
+        # 04. 统一电影风双栏正文页（NEW! 绑定 Layout 3: 04_电影双栏正文页）
+        s4_two = prs.slides.add_slide(layout_two)
+        _fill_ph(s4_two, 0, "双栏深度阐述与方案对照", size=26, color=pal.text_main, bold=True, line_spacing=1.20)
+        _fill_ph(
+            s4_two, 1,
+            "01  核心机制与方法路径\n\n"
+            "•  建立多源异构数据的统一表征与标准化清洗流程，显著降低前置预处理耗时。\n"
+            "•  通过轻量化特征提取模块，在有限算力条件下维持高精度推理表现。\n"
+            "•  形成可复现、可迁移的模块化实验规范，便于跨课题组协作复用。",
+            size=13.5, color=pal.text_body, line_spacing=1.65,
+        )
+        _fill_ph(
+            s4_two, 2,
+            "02  实证结果与落地价值\n\n"
+            "•  在多个独立验证集上综合指标较传统基线提升超过 28%，边界场景更稳健。\n"
+            "•  交付周期由周级缩短至小时级，显著提升团队研究与工程迭代效率。\n"
+            "•  配套沉淀开源工具链与可视化评估报告，支撑后续规模化应用推广。",
+            size=13.5, color=pal.text_body, line_spacing=1.65,
+        )
+
+        # 05. 左栏超大数字 KPI + 右侧 60% 全出血大图
+        s5 = prs.slides.add_slide(layout_canvas)
         if p2:
-            rp = td / "s3_right.jpg"
+            rp = td / "s5_right.jpg"
             crop_to_aspect(p2, target_size=(1152, 1080)).save(rp, quality=94)
-            s3.shapes.add_picture(str(rp), Inches(5.333), Inches(0), width=Inches(8.0), height=Inches(7.5))
+            s5.shapes.add_picture(str(rp), Inches(5.333), Inches(0), width=Inches(8.0), height=Inches(7.5))
 
-        _add_text(s3, 0.72, 1.05, 4.1, 0.45, "MISSION & KEY SCALE", size=17, color=pal.text_main, bold=True)
-        _add_text(s3, 0.72, 1.65, 4.1, 1.35, "聚焦核心学科与业务使命，以硬核量化成果定义行业标杆。左侧极简留白与右侧满幅高清实景形成极强视觉张力。", size=11.5, color=pal.text_muted, line_spacing=1.55)
-        _add_text(s3, 0.72, 3.35, 2.2, 0.72, "200+", size=44, color=pal.text_main, bold=True)
-        _add_text(s3, 2.65, 3.66, 1.8, 0.34, "projects", size=11, color=pal.text_muted)
-        _add_text(s3, 0.72, 4.12, 4.0, 0.30, "CORE RESEARCH & DELIVERABLES", size=9.5, color=pal.text_body)
+        _add_text(s5, 0.72, 1.05, 4.1, 0.45, "MISSION & KEY SCALE", size=17, color=pal.text_main, bold=True)
+        _add_text(s5, 0.72, 1.65, 4.1, 1.35, "聚焦核心学科与业务使命，以硬核量化成果定义行业标杆。左侧极简留白与右侧满幅高清实景形成极强视觉张力。", size=11.5, color=pal.text_muted, line_spacing=1.55)
+        _add_text(s5, 0.72, 3.35, 2.2, 0.72, "200+", size=44, color=pal.text_main, bold=True)
+        _add_text(s5, 2.65, 3.66, 1.8, 0.34, "projects", size=11, color=pal.text_muted)
+        _add_text(s5, 0.72, 4.12, 4.0, 0.30, "CORE RESEARCH & DELIVERABLES", size=9.5, color=pal.text_body)
 
-        _add_text(s3, 0.72, 4.78, 2.4, 0.72, "6000", size=44, color=pal.text_main, bold=True)
-        _add_text(s3, 2.78, 5.08, 1.8, 0.34, "samples", size=11, color=pal.text_muted)
-        _add_text(s3, 0.72, 5.55, 4.0, 0.30, "HIGH-PRECISION DATASET COVERAGE", size=9.5, color=pal.text_body)
-        _add_cinematic_footer(s3, ctx, pal, rule_width=4.0)
+        _add_text(s5, 0.72, 4.78, 2.4, 0.72, "6000", size=44, color=pal.text_main, bold=True)
+        _add_text(s5, 2.78, 5.08, 1.8, 0.34, "samples", size=11, color=pal.text_muted)
+        _add_text(s5, 0.72, 5.55, 4.0, 0.30, "HIGH-PRECISION DATASET COVERAGE", size=9.5, color=pal.text_body)
+        _add_cinematic_footer(s5, ctx, pal, rule_width=4.0)
 
-        # 04. 左侧文字 + 极简无竖线横线参数表 + 右侧羽化大图
-        s4 = prs.slides.add_slide(blank)
-        _set_bg(s4, pal.bg)
-        p3 = pick(3)
+        # 06. 左侧文字 + 极简无竖线横线参数表 + 右侧羽化大图
+        s6 = prs.slides.add_slide(layout_canvas)
         if p3:
-            bg4 = _make_cinematic_photo(p3, td / "s4.jpg", pal, mode="fade_left")
-            s4.shapes.add_picture(str(bg4), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+            bg6 = _make_cinematic_photo(p3, td / "s6.jpg", pal, mode="fade_left")
+            s6.shapes.add_picture(str(bg6), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
-        _add_text(s4, 0.72, 1.45, 5.8, 0.45, f"{ctx.org_name}  |  SYSTEM ARCHITECTURE", size=17, color=pal.text_main, bold=True)
-        _add_text(s4, 0.72, 2.05, 5.6, 1.60, "将复杂的系统参数或实验对照精炼为极简的三行横线规格表（仅保留极细水平线、零竖线、零背景色块），保持极高辨识度与专业高级感。", size=12, color=pal.text_body, line_spacing=1.55)
+        _add_text(s6, 0.72, 1.45, 5.8, 0.45, f"{ctx.org_name}  |  SYSTEM ARCHITECTURE", size=17, color=pal.text_main, bold=True)
+        _add_text(s6, 0.72, 2.05, 5.6, 1.60, "将复杂的系统参数或实验对照精炼为极简的三行横线规格表（仅保留极细水平线、零竖线、零背景色块），保持极高辨识度与专业高级感。", size=12, color=pal.text_body, line_spacing=1.55)
         specs = [
             ("PHASE-01", "底层架构搭建与多源标准数据接入，效率提升 3.2x"),
             ("PHASE-02", "核心算法模型验证与跨场景鲁棒性评估，达标率 96.8%"),
@@ -393,28 +482,27 @@ def build_cinematic_deck(
         ]
         for idx, (code, desc) in enumerate(specs):
             y = 4.15 + idx * 0.64
-            _add_rect(s4, 0.72, y, 5.8, 0.012, pal.rule)
-            _add_text(s4, 0.72, y + 0.16, 1.4, 0.34, code, size=10.5, color=pal.text_main, bold=True)
-            _add_text(s4, 2.15, y + 0.16, 4.35, 0.34, desc, size=10.5, color=pal.text_body, align=PP_ALIGN.RIGHT)
-        _add_rect(s4, 0.72, 4.15 + 3 * 0.64, 5.8, 0.012, pal.rule)
-        _add_cinematic_footer(s4, ctx, pal, rule_width=5.8)
+            _add_rect(s6, 0.72, y, 5.8, 0.012, pal.rule)
+            _add_text(s6, 0.72, y + 0.16, 1.4, 0.34, code, size=10.5, color=pal.text_main, bold=True)
+            _add_text(s6, 2.15, y + 0.16, 4.35, 0.34, desc, size=10.5, color=pal.text_body, align=PP_ALIGN.RIGHT)
+        _add_rect(s6, 0.72, 4.15 + 3 * 0.64, 5.8, 0.012, pal.rule)
+        _add_cinematic_footer(s6, ctx, pal, rule_width=5.8)
 
-        # 05. 左侧 58% 全出血大图 + 右侧 42% 单色原生柱状图
-        s5 = prs.slides.add_slide(blank)
-        _set_bg(s5, pal.bg)
+        # 07. 左侧 58% 全出血大图 + 右侧 42% 单色原生柱状图
+        s7 = prs.slides.add_slide(layout_canvas)
         if p0:
-            lp = td / "s5_left.jpg"
+            lp = td / "s7_left.jpg"
             crop_to_aspect(p0, target_size=(1114, 1080)).save(lp, quality=94)
-            s5.shapes.add_picture(str(lp), Inches(0), Inches(0), width=Inches(7.733), height=Inches(7.5))
+            s7.shapes.add_picture(str(lp), Inches(0), Inches(0), width=Inches(7.733), height=Inches(7.5))
 
-        _add_text(s5, 8.28, 1.00, 4.35, 0.45, "QUANTITATIVE PERFORMANCE", size=17, color=pal.text_main, bold=True)
-        _add_text(s5, 8.28, 1.58, 4.35, 1.45, "极简单色原生柱状图：告别五颜六色的默认图表配色，让量化趋势与左侧实景大片融为统一的画册级高级审美。", size=11.5, color=pal.text_muted, line_spacing=1.55)
+        _add_text(s7, 8.28, 1.00, 4.35, 0.45, "QUANTITATIVE PERFORMANCE", size=17, color=pal.text_main, bold=True)
+        _add_text(s7, 8.28, 1.58, 4.35, 1.45, "极简单色原生柱状图：告别五颜六色的默认图表配色，让量化趋势与左侧实景大片融为统一的画册级高级审美。", size=11.5, color=pal.text_muted, line_spacing=1.55)
 
         chart_data = CategoryChartData()
         chart_data.categories = ["Q1", "Q2", "Q3", "Q4"]
         chart_data.add_series("本项方案", (4.3, 4.8, 5.1, 5.8))
         chart_data.add_series("行业基线", (2.4, 2.8, 3.0, 3.2))
-        chart_shape = s5.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(8.18), Inches(3.45), Inches(4.55), Inches(3.25), chart_data)
+        chart_shape = s7.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(8.18), Inches(3.45), Inches(4.55), Inches(3.25), chart_data)
         chart = chart_shape.chart
         chart.has_legend = True
         chart.legend.position = XL_LEGEND_POSITION.BOTTOM
@@ -426,42 +514,98 @@ def build_cinematic_deck(
         chart.series[0].format.fill.fore_color.rgb = _rgb(pal.chart_s1)
         chart.series[1].format.fill.solid()
         chart.series[1].format.fill.fore_color.rgb = _rgb(pal.chart_s2)
-        _add_cinematic_footer(s5, ctx, pal, rule_width=4.0)
+        _add_cinematic_footer(s7, ctx, pal, rule_width=4.0)
 
-        # 06. 全出血大图 + 左侧要点 + 底部实心圆环百分比徽章
-        s6 = prs.slides.add_slide(blank)
-        _set_bg(s6, pal.bg)
+        # 08. 全出血大图 + 左侧要点 + 底部实心圆环百分比徽章
+        s8 = prs.slides.add_slide(layout_canvas)
         if p1:
-            bg6 = _make_cinematic_photo(p1, td / "s6.jpg", pal, mode="fade_left")
-            s6.shapes.add_picture(str(bg6), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+            bg8 = _make_cinematic_photo(p1, td / "s8.jpg", pal, mode="fade_left")
+            s8.shapes.add_picture(str(bg8), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
-        _add_text(s6, 0.72, 1.25, 5.8, 0.50, f'"{sc.sec2_title}"', size=21, color=pal.text_main, bold=True)
+        _add_text(s8, 0.72, 1.25, 5.8, 0.50, f'"{sc.sec2_title}"', size=21, color=pal.text_main, bold=True)
         bullets = (
             "•  阶段突破一：建立标准化数据采集与多模态特征分析体系\n"
             "•  阶段突破二：核心算法在多场景盲测中取得显著领先表现\n"
             "•  阶段突破三：打通从理论模型到工程落地的高效交付链路\n"
             "•  阶段突破四：形成可复用的标准规范与开源技术沉淀"
         )
-        _add_text(s6, 0.72, 2.02, 5.6, 2.45, bullets, size=12, color=pal.text_body, line_spacing=1.65)
+        _add_text(s8, 0.72, 2.02, 5.6, 2.45, bullets, size=12, color=pal.text_body, line_spacing=1.65)
 
         for idx, (pct, lbl) in enumerate([("35.1%", "核心效率\n净提升幅度"), (">96%", "综合指标\n高标准达成")]):
             cx = 0.72 + idx * 2.55
-            circ = s6.shapes.add_shape(MSO_SHAPE.OVAL, Inches(cx), Inches(4.85), Inches(0.95), Inches(0.95))
+            circ = s8.shapes.add_shape(MSO_SHAPE.OVAL, Inches(cx), Inches(4.85), Inches(0.95), Inches(0.95))
             circ.fill.solid()
             circ.fill.fore_color.rgb = _rgb(pal.badge_bg)
             circ.line.fill.background()
-            _add_text(s6, cx, 5.14, 0.95, 0.40, pct, size=14, color=pal.badge_fg, bold=True, align=PP_ALIGN.CENTER)
-            _add_text(s6, cx + 1.10, 5.04, 1.35, 0.65, lbl, size=10.5, color=pal.text_body, line_spacing=1.35)
-        _add_cinematic_footer(s6, ctx, pal)
+            _add_text(s8, cx, 5.14, 0.95, 0.40, pct, size=14, color=pal.badge_fg, bold=True, align=PP_ALIGN.CENTER)
+            _add_text(s8, cx + 1.10, 5.04, 1.35, 0.65, lbl, size=10.5, color=pal.text_body, line_spacing=1.35)
+        _add_cinematic_footer(s8, ctx, pal)
 
-        # 07. 全出血大图 + 右对齐编年要点流
-        s7 = prs.slides.add_slide(blank)
-        _set_bg(s7, pal.bg)
+        # 09. 电影宽银幕三联画摄影墙（NEW! Cinematic Triptych Gallery）
+        s9 = prs.slides.add_slide(layout_canvas)
+        _add_text(s9, 0.72, 0.52, 6.2, 0.44, "VISUAL SHOWCASE  |  THREE PERSPECTIVES", size=17, color=pal.text_main, bold=True)
+        _add_text(s9, 7.60, 0.58, 5.0, 0.34, "三联画册构图 · 适用于多维度风貌 / 实验场景 / 核心成果并置", size=9.5, color=pal.text_muted, align=PP_ALIGN.RIGHT)
+        triptych_meta = [
+            ("01", "核心平台与环境风貌", "展示标志性建筑、科研基地或核心业务现场全景", p0),
+            ("02", "关键过程与实验实拍", "呈现研发探索、装置运行或实地观测的高光瞬间", p1),
+            ("03", "成果落地与未来图景", "定格阶段性里程碑交付、应用生态与长远愿景", p2),
+        ]
+        card_w = 3.82
+        gap = 0.22
+        for idx, (num, title_t, desc_t, src_p) in enumerate(triptych_meta):
+            x = 0.72 + idx * (card_w + gap)
+            if src_p:
+                tp = _make_cinematic_photo(src_p, td / f"s9_t{idx}.jpg", pal, mode="fade_bottom", size=(740, 1020))
+                s9.shapes.add_picture(str(tp), Inches(x), Inches(1.16), width=Inches(card_w), height=Inches(5.26))
+            _add_rect(s9, x + 0.22, 4.92, 0.42, 0.02, pal.text_main)
+            _add_text(s9, x + 0.22, 5.04, 1.2, 0.32, num, size=11, color=pal.text_muted, bold=True)
+            _add_text(s9, x + 0.22, 5.34, card_w - 0.44, 0.36, title_t, size=14, color=pal.text_main, bold=True)
+            _add_text(s9, x + 0.22, 5.72, card_w - 0.44, 0.56, desc_t, size=9.5, color=pal.text_body, line_spacing=1.38)
+        _add_cinematic_footer(s9, ctx, pal, rule_width=11.89)
+
+        # 10. 不对称画册双图策展页（NEW! Asymmetric Editorial Diptych）
+        s10 = prs.slides.add_slide(layout_canvas)
+        if p3:
+            lp10 = td / "s10_main.jpg"
+            crop_to_aspect(p3, target_size=(1160, 860)).save(lp10, quality=94)
+            s10.shapes.add_picture(str(lp10), Inches(0.72), Inches(0.72), width=Inches(7.35), height=Inches(5.20))
+        _add_text(s10, 0.72, 6.08, 7.35, 0.38, "FIG. 01   —   主视觉全景特写：支持替换为高清摄影、建筑全景、产品渲染或实验显微大图", size=9.5, color=pal.text_muted)
+
         if p2:
-            bg7 = _make_cinematic_photo(p2, td / "s7.jpg", pal, mode="fade_right")
-            s7.shapes.add_picture(str(bg7), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+            rp10 = td / "s10_sub.jpg"
+            crop_to_aspect(p2, target_size=(680, 520)).save(rp10, quality=94)
+            s10.shapes.add_picture(str(rp10), Inches(8.42), Inches(0.72), width=Inches(4.19), height=Inches(3.12))
+        _add_rect(s10, 8.42, 4.12, 0.55, 0.02, pal.text_main)
+        _add_text(s10, 8.42, 4.28, 4.19, 0.42, "CURATED FOCUS", size=16, color=pal.text_main, bold=True)
+        _add_text(
+            s10, 8.42, 4.78, 4.19, 1.72,
+            "主次分明的不对称画册双图网格：左侧宽银幕主图建立宏大空间感，右上局部特写补充细节视角，右下留白区精准提炼核心洞察。",
+            size=11, color=pal.text_body, line_spacing=1.55,
+        )
+        _add_cinematic_footer(s10, ctx, pal, rule_width=11.89)
 
-        _add_text(s7, 6.8, 0.95, 5.8, 0.48, "MILESTONES & IMPACT", size=20, color=pal.text_main, bold=True, align=PP_ALIGN.RIGHT)
+        # 11. 满幅电影字幕式视觉特写页（NEW! Full-Bleed Cinema Letterbox Showcase）
+        s11 = prs.slides.add_slide(layout_canvas)
+        p_hero = p0 or p3
+        if p_hero:
+            bg11 = _make_cinematic_photo(p_hero, td / "s11_full.jpg", pal, mode="fade_bottom", size=(1920, 1080))
+            s11.shapes.add_picture(str(bg11), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+        _add_rect(s11, 0.72, 4.92, 0.65, 0.025, pal.text_main)
+        _add_text(s11, 0.72, 5.10, 5.8, 0.85, "FULL-BLEED\nCINEMA FEATURE", size=24, color=pal.text_main, bold=True, line_spacing=1.12)
+        _add_text(
+            s11, 6.85, 5.12, 5.75, 1.15,
+            "100% 满幅全出血视觉冲击页：适合展示最具感染力的实景摄影、重大成果特写或发布会高光时刻，底部平滑融入主题基调，文字如电影字幕般清晰沉稳。",
+            size=11.5, color=pal.text_body, line_spacing=1.55,
+        )
+        _add_cinematic_footer(s11, ctx, pal, rule_width=11.89)
+
+        # 12. 全出血大图 + 右对齐编年要点流
+        s12 = prs.slides.add_slide(layout_canvas)
+        if p2:
+            bg12 = _make_cinematic_photo(p2, td / "s12.jpg", pal, mode="fade_right")
+            s12.shapes.add_picture(str(bg12), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+
+        _add_text(s12, 6.8, 0.95, 5.8, 0.48, "MILESTONES & IMPACT", size=20, color=pal.text_main, bold=True, align=PP_ALIGN.RIGHT)
         r_items = [
             ("- 01  核心立项与基础调研", "明确关键科学问题与边界条件，构建完整基准评测体系。"),
             ("- 02  关键技术与原型突破", "完成核心模块设计，在典型验证集上大幅超越传统基线。"),
@@ -470,52 +614,38 @@ def build_cinematic_deck(
         ]
         for idx, (head, body) in enumerate(r_items):
             y = 1.78 + idx * 1.15
-            _add_text(s7, 6.8, y, 5.8, 0.34, head, size=12.5, color=pal.text_main, bold=True, align=PP_ALIGN.RIGHT)
-            _add_text(s7, 6.8, y + 0.36, 5.8, 0.65, body, size=10.5, color=pal.text_body, align=PP_ALIGN.RIGHT, line_spacing=1.40)
-        _add_cinematic_footer(s7, ctx, pal)
+            _add_text(s12, 6.8, y, 5.8, 0.34, head, size=12.5, color=pal.text_main, bold=True, align=PP_ALIGN.RIGHT)
+            _add_text(s12, 6.8, y + 0.36, 5.8, 0.65, body, size=10.5, color=pal.text_body, align=PP_ALIGN.RIGHT, line_spacing=1.40)
+        _add_cinematic_footer(s12, ctx, pal)
 
-        # 08. 左栏（极简细框胶囊）+ 右侧双竖图画廊
-        s8 = prs.slides.add_slide(blank)
-        _set_bg(s8, pal.bg)
-        _add_text(s8, 0.72, 1.15, 3.6, 0.45, "CORE VISION", size=18, color=pal.text_main, bold=True)
-        _add_text(s8, 0.72, 1.78, 3.5, 2.65, "右侧采用杂志画册最经典的双竖版大片并排构图，左侧保持大面积呼吸留白与极简细线胶囊标签，高级感不言自明。", size=12, color=pal.text_body, line_spacing=1.60)
-        pill = s8.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.72), Inches(5.78), Inches(2.85), Inches(0.38))
+        # 13. 左栏（极简细框胶囊）+ 右侧双竖图画廊
+        s13 = prs.slides.add_slide(layout_canvas)
+        _add_text(s13, 0.72, 1.15, 3.6, 0.45, "CORE VISION", size=18, color=pal.text_main, bold=True)
+        _add_text(s13, 0.72, 1.78, 3.5, 2.65, "右侧采用杂志画册最经典的双竖版大片并排构图，左侧保持大面积呼吸留白与极简细线胶囊标签，高级感不言自明。", size=12, color=pal.text_body, line_spacing=1.60)
+        pill = s13.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.72), Inches(5.78), Inches(2.85), Inches(0.38))
         set_corner_radius(pill, 0.12)
         pill.fill.background()
         set_line_alpha(pill, pal.text_muted, width_pt=0.75, alpha_pct=85)
-        _add_text(s8, 0.82, 5.85, 2.65, 0.24, f"{ctx.org_name} · {ctx.sub_org_name or 'Official'}", size=9, color=pal.text_body, align=PP_ALIGN.CENTER)
+        _add_text(s13, 0.82, 5.85, 2.65, 0.24, f"{ctx.org_name} · {ctx.sub_org_name or 'Official'}", size=9, color=pal.text_body, align=PP_ALIGN.CENTER)
 
-        for g_idx, (gx, src_p) in enumerate([(4.75, p0), (8.82, p3)]):
+        for g_idx, (gx, src_p) in enumerate([(4.75, p1), (8.82, p3)]):
             if src_p:
-                vp = td / f"s8_v{g_idx}.jpg"
+                vp = td / f"s13_v{g_idx}.jpg"
                 crop_to_aspect(src_p, target_size=(760, 1120)).save(vp, quality=94)
-                s8.shapes.add_picture(str(vp), Inches(gx), Inches(0.72), width=Inches(3.78), height=Inches(5.78))
-        _add_cinematic_footer(s8, ctx, pal, rule_width=11.88)
+                s13.shapes.add_picture(str(vp), Inches(gx), Inches(0.72), width=Inches(3.78), height=Inches(5.78))
+        _add_cinematic_footer(s13, ctx, pal, rule_width=11.88)
 
-        # 09. 窄左栏 + 右侧 65% 满幅震撼实景特写
-        s9 = prs.slides.add_slide(blank)
-        _set_bg(s9, pal.bg)
-        if p3:
-            wp = td / "s9_wide.jpg"
-            crop_to_aspect(p3, target_size=(1280, 1080)).save(wp, quality=94)
-            s9.shapes.add_picture(str(wp), Inches(4.533), Inches(0), width=Inches(8.80), height=Inches(7.5))
-
-        _add_text(s9, 0.72, 1.35, 3.3, 0.80, "KEY\nACHIEVEMENTS", size=22, color=pal.text_main, bold=True, line_spacing=1.15)
-        _add_text(s9, 0.72, 2.45, 3.3, 3.40, "以极窄的留白左栏衬托右侧 65% 满幅震撼实景，适合用于展示实验装置特写、地标建筑近景、核心产品硬件或高光成果瞬间。", size=11.5, color=pal.text_body, line_spacing=1.60)
-        _add_cinematic_footer(s9, ctx, pal, rule_width=3.3)
-
-        # 10. 电影海报级居中致谢封底
-        s10 = prs.slides.add_slide(blank)
-        _set_bg(s10, pal.bg)
+        # 14. 电影海报级居中致谢封底
+        s14 = prs.slides.add_slide(layout_canvas)
         p_end = pick(3) or p0
         if p_end:
-            bg10 = _make_cinematic_photo(p_end, td / "s10.jpg", pal, mode="vignette")
-            s10.shapes.add_picture(str(bg10), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
+            bg14 = _make_cinematic_photo(p_end, td / "s14.jpg", pal, mode="vignette")
+            s14.shapes.add_picture(str(bg14), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
-        _add_centered_brand(s10, ctx, pal, top=2.35, height=0.95)
-        _add_text(s10, 2.0, 3.65, 9.333, 0.55, sc.ending_subtitle, size=15, color=pal.text_main, bold=False, align=PP_ALIGN.CENTER)
+        _add_centered_brand(s14, ctx, pal, top=2.35, height=0.95)
+        _add_text(s14, 2.0, 3.65, 9.333, 0.55, sc.ending_subtitle, size=15, color=pal.text_main, bold=False, align=PP_ALIGN.CENTER)
         _add_text(
-            s10, 2.4, 6.35, 8.533, 0.55,
+            s14, 2.4, 6.35, 8.533, 0.55,
             f"{ctx.full_org_display}  |  {ctx.org_name_en}\n{ctx.motto}" if ctx.motto else f"{ctx.full_org_display}  |  {ctx.org_name_en}",
             size=9.5, color=pal.text_muted, align=PP_ALIGN.CENTER, line_spacing=1.45,
         )

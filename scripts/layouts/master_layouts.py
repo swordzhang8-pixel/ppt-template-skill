@@ -320,27 +320,30 @@ def _style_placeholder(
     ph.width = Inches(width)
     ph.height = Inches(height)
 
-    # 1. 同时写入底层 <a:lstStyle><a:lvl1pPr><a:defRPr>，确保用户新建幻灯片手动打字时天然继承正确颜色与字体
+    # 1. 同时写入底层 <a:lstStyle><a:lvl1pPr..lvl3pPr><a:defRPr>，确保用户新建幻灯片手动打字/缩进多级列表时天然继承正确颜色与字体
     tx_body = ph._element.find(f"{{{NS_P}}}txBody")
     if tx_body is not None:
         lst_style = tx_body.find(f"{{{NS_A}}}lstStyle")
         if lst_style is None:
             lst_style = etree.Element(f"{{{NS_A}}}lstStyle")
             tx_body.insert(1, lst_style)
-        for old in lst_style.findall(f"{{{NS_A}}}lvl1pPr"):
-            lst_style.remove(old)
         algn_map = {PP_ALIGN.LEFT: "l", PP_ALIGN.CENTER: "ctr", PP_ALIGN.RIGHT: "r"}
-        lvl1 = etree.SubElement(lst_style, f"{{{NS_A}}}lvl1pPr", algn=algn_map.get(align, "l"))
-        def_rpr = etree.SubElement(
-            lvl1,
-            f"{{{NS_A}}}defRPr",
-            sz=str(font_size * 100),
-            b="1" if bold else "0",
-        )
-        solid = etree.SubElement(def_rpr, f"{{{NS_A}}}solidFill")
-        etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
-        etree.SubElement(def_rpr, f"{{{NS_A}}}latin", typeface=FONT_MAIN)
-        etree.SubElement(def_rpr, f"{{{NS_A}}}ea", typeface=FONT_MAIN)
+        for lvl_idx, size_delta in [(1, 0), (2, -2), (3, -3)]:
+            tag = f"{{{NS_A}}}lvl{lvl_idx}pPr"
+            for old in lst_style.findall(tag):
+                lst_style.remove(old)
+            lvl_el = etree.SubElement(lst_style, tag, algn=algn_map.get(align, "l"))
+            sz_pt = max(10, font_size + size_delta)
+            def_rpr = etree.SubElement(
+                lvl_el,
+                f"{{{NS_A}}}defRPr",
+                sz=str(sz_pt * 100),
+                b="1" if (bold and lvl_idx == 1) else "0",
+            )
+            solid = etree.SubElement(def_rpr, f"{{{NS_A}}}solidFill")
+            etree.SubElement(solid, f"{{{NS_A}}}srgbClr", val=color_hex.lstrip("#").upper())
+            etree.SubElement(def_rpr, f"{{{NS_A}}}latin", typeface=FONT_MAIN)
+            etree.SubElement(def_rpr, f"{{{NS_A}}}ea", typeface=FONT_MAIN)
 
     # 2. 同步设置现有段落属性
     if ph.has_text_frame and ph.text_frame.paragraphs:
@@ -520,3 +523,166 @@ def setup_master_layouts(ctx: RenderContext) -> None:
     _set_layout_name(l_blank, "11_纯净空白页")
     _set_layout_solid_bg(l_blank, sk.canvas_bg)
     _clear_layout_placeholders(l_blank, keep_indices=())
+
+
+def _decorate_cinematic_content_chrome(layout: Any, ctx: RenderContext, pal: Any) -> None:
+    """电影风格统一正文母版装饰：极简画布底色 + 左上品牌微标 + 极细标尺线 + 底部机构/校训页脚（全部锁死在母版层）。"""
+    _set_layout_solid_bg(layout, pal.bg)
+
+    # 左上极简眉标（微缩校徽 + 机构名，克制不抢主标题）
+    cursor_x = 0.72
+    if ctx.clean_logo and ctx.clean_logo.exists():
+        lw, _ = _add_layout_picture_fit(layout, ctx.clean_logo, cursor_x, 0.34, 0.34, 0.30, name="CineHeaderLogo")
+        cursor_x += lw + 0.12
+    _add_layout_text(
+        layout,
+        cursor_x,
+        0.38,
+        6.5,
+        0.24,
+        f"{ctx.full_org_display}   /   {ctx.org_name_en}",
+        font_size=9,
+        color_hex=pal.text_muted,
+        bold=False,
+    )
+    # 顶部极细标尺线
+    _add_layout_rect(layout, 0.72, 0.78, 11.89, 0.012, pal.rule, name="CineTopRule")
+
+    # 底部极细标尺线 + 机构/校训页脚
+    _add_layout_rect(layout, 0.72, 6.72, 11.89, 0.012, pal.rule, name="CineFooterRule")
+    tagline = ctx.motto if ctx.motto else ctx.org_name_en
+    _add_layout_text(
+        layout,
+        0.72,
+        6.85,
+        8.5,
+        0.24,
+        f"{ctx.org_name}   |   {tagline}",
+        font_size=8.5,
+        color_hex=pal.text_muted,
+    )
+
+
+def setup_cinematic_master_layouts(
+    ctx: RenderContext,
+    pal: Any,
+    cover_bg: Optional[Path] = None,
+    section_bg: Optional[Path] = None,
+) -> None:
+    """
+    为电影风格（style: 'cinematic'）注入完整的原生 Slide Layouts：
+    - 用户在 PowerPoint / WPS 中直接按 Ctrl+M 或点击「新建幻灯片」，将自动生成带当前电影色彩基调、
+      极简品牌眉标、极细标尺线与高对比度字体的统一正文页（Layout 1: 02_电影标准正文页）。
+    - 点击「新建幻灯片 ▾」还可选双栏正文页、对比正文页、自由正文页、沉浸章节页、图文混排页、纯净画布页。
+    """
+    layouts = ctx.prs.slide_layouts
+
+    # 0. 01_电影海报封面（Layout 0）
+    l_cover = layouts[IDX_COVER]
+    _set_layout_name(l_cover, "01_电影海报封面")
+    if cover_bg and cover_bg.exists():
+        _set_layout_image_bg(l_cover, cover_bg)
+    else:
+        _set_layout_solid_bg(l_cover, pal.bg)
+    _clear_layout_placeholders(l_cover, keep_indices=(0, 1))
+    for ph in l_cover.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 1.8, 2.95, 9.733, 1.35, font_size=38, color_hex=pal.text_main, bold=True, align=PP_ALIGN.CENTER)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 2.2, 4.55, 8.933, 0.55, font_size=13, color_hex=pal.text_body, align=PP_ALIGN.CENTER)
+
+    # 1. 02_电影标准正文页（Layout 1 — PowerPoint 默认「新建幻灯片」主力版式！）
+    l_std = layouts[IDX_CONTENT_STANDARD]
+    _set_layout_name(l_std, "02_电影标准正文页")
+    _decorate_cinematic_content_chrome(l_std, ctx, pal)
+    _clear_layout_placeholders(l_std, keep_indices=(0, 1))
+    for ph in l_std.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.72, 1.02, 11.89, 0.65, font_size=26, color_hex=pal.text_main, bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.72, 1.92, 11.89, 4.52, font_size=14, color_hex=pal.text_body)
+
+    # 2. 03_电影沉浸章节页（Layout 2）
+    l_sec = layouts[IDX_SECTION_A]
+    _set_layout_name(l_sec, "03_电影沉浸章节页")
+    if section_bg and section_bg.exists():
+        _set_layout_image_bg(l_sec, section_bg)
+    else:
+        _set_layout_solid_bg(l_sec, pal.bg)
+    _add_layout_rect(l_sec, 0.72, 6.72, 4.2, 0.012, pal.rule, name="CineSecFooterRule")
+    _clear_layout_placeholders(l_sec, keep_indices=(0, 1))
+    for ph in l_sec.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.72, 2.15, 5.4, 1.20, font_size=30, color_hex=pal.text_main, bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.72, 3.50, 5.2, 1.65, font_size=13, color_hex=pal.text_body)
+
+    # 3. 04_电影双栏正文页（Layout 3）
+    l_two = layouts[IDX_CONTENT_TWO_COL]
+    _set_layout_name(l_two, "04_电影双栏正文页")
+    _decorate_cinematic_content_chrome(l_two, ctx, pal)
+    _add_layout_rect(l_two, 6.66, 1.96, 0.012, 4.46, pal.rule, name="CineMidRule")
+    _clear_layout_placeholders(l_two, keep_indices=(0, 1, 2))
+    for ph in l_two.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.72, 1.02, 11.89, 0.65, font_size=26, color_hex=pal.text_main, bold=True)
+        elif ph.placeholder_format.idx == 1:
+            _style_placeholder(ph, 0.72, 1.96, 5.58, 4.48, font_size=13, color_hex=pal.text_body)
+        elif ph.placeholder_format.idx == 2:
+            _style_placeholder(ph, 7.03, 1.96, 5.58, 4.48, font_size=13, color_hex=pal.text_body)
+
+    # 4. 05_电影对比正文页（Layout 4）
+    l_cmp = layouts[IDX_CONTENT_COMPARE]
+    _set_layout_name(l_cmp, "05_电影对比正文页")
+    _decorate_cinematic_content_chrome(l_cmp, ctx, pal)
+    _add_layout_rect(l_cmp, 0.72, 1.88, 5.58, 0.025, pal.text_main, name="CineCmpLeftRule")
+    _add_layout_rect(l_cmp, 7.03, 1.88, 5.58, 0.025, pal.text_muted, name="CineCmpRightRule")
+    _clear_layout_placeholders(l_cmp, keep_indices=(0, 1, 2, 3, 4))
+    for ph in l_cmp.placeholders:
+        idx = ph.placeholder_format.idx
+        if idx == 0:
+            _style_placeholder(ph, 0.72, 1.02, 11.89, 0.65, font_size=26, color_hex=pal.text_main, bold=True)
+        elif idx == 1:
+            _style_placeholder(ph, 0.72, 2.02, 5.58, 0.42, font_size=16, color_hex=pal.text_main, bold=True)
+        elif idx == 2:
+            _style_placeholder(ph, 0.72, 2.54, 5.58, 3.90, font_size=13, color_hex=pal.text_body)
+        elif idx == 3:
+            _style_placeholder(ph, 7.03, 2.02, 5.58, 0.42, font_size=16, color_hex=pal.text_main, bold=True)
+        elif idx == 4:
+            _style_placeholder(ph, 7.03, 2.54, 5.58, 3.90, font_size=13, color_hex=pal.text_body)
+
+    # 5. 06_电影自由正文页（Layout 5 — 保留标题与眉标页脚，下方全开放）
+    l_free = layouts[IDX_CONTENT_FREE]
+    _set_layout_name(l_free, "06_电影自由正文页")
+    _decorate_cinematic_content_chrome(l_free, ctx, pal)
+    _clear_layout_placeholders(l_free, keep_indices=(0,))
+    for ph in l_free.placeholders:
+        if ph.placeholder_format.idx == 0:
+            _style_placeholder(ph, 0.72, 1.02, 11.89, 0.65, font_size=26, color_hex=pal.text_main, bold=True)
+
+    # 6. 07_电影纯色画布页（Layout 6 — 供全出血摄影大片页使用，底色已设为 pal.bg）
+    l_canvas = layouts[6]
+    _set_layout_name(l_canvas, "07_电影纯色画布页")
+    _set_layout_solid_bg(l_canvas, pal.bg)
+    _clear_layout_placeholders(l_canvas, keep_indices=())
+
+    # 7. 08_电影图文混排页（Layout 7）
+    l_cap = layouts[IDX_CONTENT_CAPTION]
+    _set_layout_name(l_cap, "08_电影图文混排页")
+    _decorate_cinematic_content_chrome(l_cap, ctx, pal)
+    _clear_layout_placeholders(l_cap, keep_indices=(0, 1, 2))
+    for ph in l_cap.placeholders:
+        idx = ph.placeholder_format.idx
+        if idx == 0:
+            _style_placeholder(ph, 0.72, 1.02, 11.89, 0.65, font_size=26, color_hex=pal.text_main, bold=True)
+        elif idx == 1:
+            _style_placeholder(ph, 6.20, 1.92, 6.41, 4.52, font_size=13, color_hex=pal.text_muted)
+        elif idx == 2:
+            _style_placeholder(ph, 0.72, 1.92, 5.10, 4.52, font_size=13, color_hex=pal.text_body)
+
+    # 其余备用版式（8/9/10）也统一刷上电影主题底色，避免新建时出现白底
+    for extra_idx, extra_name in [(8, "09_电影备用画布A"), (9, "10_电影备用画布B"), (10, "11_电影纯净空白页")]:
+        if extra_idx < len(layouts):
+            _set_layout_name(layouts[extra_idx], extra_name)
+            _set_layout_solid_bg(layouts[extra_idx], pal.bg)
+            _clear_layout_placeholders(layouts[extra_idx], keep_indices=())
