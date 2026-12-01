@@ -56,20 +56,35 @@ ppt-template-skill/
 
 ---
 
+## 内置 8 种标准机构汇报版式
+
+| 序号 | 版式名称 | 适用场景与视觉特性 |
+| :---: | :--- | :--- |
+| 01 | **封面页（Cover）** | 16:9 建筑风景 + 左深右透主色渐变蒙版 + 校徽徽章 + 标题/汇报人 |
+| 02 | **目录页（TOC / Agenda）** | 主色左侧导航栏 + 强调色编号圆角目录卡片 |
+| 03 | **章节过渡页（Section Divider）** | 大号强调色章节编号 + 副风景蒙版背景 |
+| 04 | **标准正文页（Content）** | 浅色高对比底 + 顶部主题色带 + 右上角校徽保护区 + 页脚页码 |
+| 05 | **双栏对比 / 图文混排页（Two-Column）** | 左文右图对称卡片，适合方案对比与图文展示 |
+| 06 | **关键指标与数据页（KPI & Chart）** | 顶部 3 指标卡片 + 底部图表占位（自动继承 `theme1.xml` 主题色） |
+| 07 | **重点强调 / 金句页（Key Takeaway）** | 主色深底 + 极简大字核心结论 |
+| 08 | **致谢封底页（Ending）** | 呼应封面的建筑背景 + 居中校徽 + 致谢收尾 |
+
+---
+
 ## 分阶段开发路线图（Roadmap）
 
-- [ ] **阶段 1：地基搭建与离线原型**
-  - [ ] 分组 A：设计 1~2 套 16:9 空白母版骨架（开源字体：思源黑体 / 思源宋体）
-  - [ ] 分组 B：实现 `ppt_builder.py` 的 `theme1.xml` 动态换色与母版占位替换
-- [ ] **阶段 2：视觉美化与色彩自动化**
-  - [ ] 分组 C：实现 `image_processor.py` 智能裁切、渐变蒙版与校徽徽章化处理
-  - [ ] 分组 D：实现 `color_engine.py` 3 级配色决策与 WCAG 对比度校验
+- [x] **阶段 1：地基搭建与离线原型（v0.1 已完成）**
+  - [x] 分组 A：明确 8 种标准版式规范与开源字体（`Noto Sans SC`）约束
+  - [x] 分组 B：实现 `ppt_builder.py` 的 `theme1.xml` 动态换色、8 版式生成与保护区排版
+- [x] **阶段 2：视觉美化与色彩自动化（v0.1 已完成）**
+  - [x] 分组 C：实现 `image_processor.py` 16:9 裁切、左深右透渐变蒙版与校徽圆角徽章化
+  - [x] 分组 D：实现 `color_engine.py` 3 级配色（VI / 纯 Pillow 校徽取色 / 行业规则）与 WCAG 对比度校验
 - [ ] **阶段 3：Agent Skill 编排与联网检索**
-  - [ ] 分组 E：完善 `SKILL.md` 的检索、挑图与执行闭环
+  - [ ] 分组 E：完善 `SKILL.md` 的联网检索、挑图与执行闭环实测
   - [ ] 分组 F：完善无官方素材时的降级兜底策略
 - [ ] **阶段 4：视觉自检闭环与多风格扩展**
-  - [ ] 分组 G：完成 `preview_render.py` 渲染预览与视觉自检循环
-  - [ ] 分组 H：扩充简约学术、大气政务、现代科技、清新环保等多风格骨架
+  - [ ] 分组 G：完成 `preview_render.py` 渲染预览与多模态视觉自检循环
+  - [ ] 分组 H：扩充手工精修的高级母版骨架（简约学术、大气政务、现代科技、清新环保）
 
 ---
 
@@ -84,7 +99,10 @@ python -m venv .venv
 # 2. 安装依赖
 pip install -r requirements.txt
 
-# 3. 使用虚构单位的 Mock 配置测试渲染引擎
+# 3. 运行端到端测试（自动生成“星辰大学”与“青绿生态研究院”2套 8 版式模板至 output/）
+python tests/test_pipeline.py
+
+# 4. 或基于自定义 JSON 配置生成模板
 python scripts/ppt_builder.py --config tests/mock_data/starlight_univ.json
 ```
 
@@ -100,9 +118,9 @@ python scripts/ppt_builder.py --config tests/mock_data/starlight_univ.json
 
 ## 致谢与灵感来源（Acknowledgements）
 
-本项目在架构设计与配色算法上受到以下优秀开源项目的启发，特此致谢：
+本项目为独立编写的开源代码，但在架构设计、配色算法与版式保护区规范上受到以下优秀开源项目的启发，特此致谢：
 
-- `KeMezz/brand-pptx` — JSON 配置与 OOXML 安全模板工作流思路
-- `op7418/guizang-ppt-skill` — 基于品牌主色的明度与彩度收敛设计思路
-- `topbat/ai-ppt-generator` — Logo 与页脚保护区安全校验理念
-- `python-pptx` — 强大的 Python PowerPoint 操作库
+- [KeMezz/brand-pptx](https://github.com/KeMezz/brand-pptx) — 启发了 `theme.json` 数据契约与安全修改底层 OOXML 的工程思路
+- [op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill) — 启发了基于品牌/校徽主色进行明度与彩度安全收敛的配色策略
+- [topbat/ai-ppt-generator](https://github.com/topbat/ai-ppt-generator) — 启发了内页 Logo 与页脚安全保护区的排版理念
+- [scanny/python-pptx](https://github.com/scanny/python-pptx) — 强大的 Python PowerPoint 文档构建底层库

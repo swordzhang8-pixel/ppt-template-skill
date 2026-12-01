@@ -8,12 +8,15 @@
 - `modern.pptx` — 现代科技/企业风
 - `eco_fresh.pptx` — 清新环保/自然风
 
-## 必须包含的 5 个标准版式（Slide Layouts）
+## 建议包含的 8 个标准版式（Slide Layouts）
 1. `0` — 封面页（Cover）
-2. `1` — 目录页（TOC）
+2. `1` — 目录页（TOC / Agenda）
 3. `2` — 章节过渡页（Section Divider）
-4. `3` — 图文正文页（Content）
-5. `4` — 致谢封底页（Ending）
+4. `3` — 标准正文页（Content - Single Column）
+5. `4` — 双栏对比 / 图文混排页（Two-Column）
+6. `5` — 数据 / 关键指标页（KPI & Chart）
+7. `6` — 重点强调 / 金句页（Key Takeaway）
+8. `7` — 致谢封底页（Ending）
 
 ## 占位元素命名约定（在 PowerPoint「选择窗格」中设置）
 为方便 `scripts/ppt_builder.py` 精准替换，母版与版式中的占位图形请严格使用以下名称：
