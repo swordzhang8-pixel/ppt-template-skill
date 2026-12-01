@@ -257,8 +257,13 @@ def build_template(config: Dict[str, Any]) -> Path:
     ref_cfg = config.get("reference_template") or {}
     ref_path_raw = ref_cfg.get("path")
     ref_mode = ref_cfg.get("mode", "rebrand_inplace")
-    if ref_path_raw and Path(ref_path_raw).exists():
-        ref_path = Path(ref_path_raw).resolve()
+    if ref_path_raw is not None and str(ref_path_raw).strip() != "":
+        ref_candidate = Path(str(ref_path_raw))
+        if not ref_candidate.exists():
+            raise FileNotFoundError(
+                f"参考模板文件不存在：{ref_path_raw}。请检查 reference_template.path 配置路径（已阻止静默回退生成默认模板）。"
+            )
+        ref_path = ref_candidate.resolve()
         if ref_mode == "rebrand_inplace":
             with tempfile.TemporaryDirectory(prefix="rebrand_") as rtmp:
                 info = rebrand_reference_pptx(

@@ -120,7 +120,11 @@ def _get_effective_font_color(paragraph: Any, layout_default_hex: str = "#162032
     return layout_default_hex
 
 
-def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False) -> Tuple[bool, List[str]]:
+def run_qa_check(
+    pptx_path: Path,
+    require_unique_backgrounds: bool = False,
+    mode: str = "auto",
+) -> Tuple[bool, List[str]]:
     issues: List[str] = []
     if not pptx_path.exists():
         return False, [f"[FAIL] 文件不存在: {pptx_path}"]
@@ -129,22 +133,43 @@ def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False) -> T
     slide_w = float(prs.slide_width)
     slide_h = float(prs.slide_height)
 
-    # 1. 母版完整性检查
+    # 1. 自动识别模板模式（standard / cinematic / rebrand）并校验对应母版完整性
     layout_names = [l.name for l in prs.slide_layouts]
-    required_layouts = ["01_封面页", "02_标准正文页", "03_章节页_风景A", "07_章节页_风景B", "09_章节页_风景C", "10_致谢封底页"]
-    for req in required_layouts:
-        if req not in layout_names:
-            issues.append(f"[FAIL][Master] 缺少标准母版版式: {req}")
+    detected_mode = mode
+    if detected_mode == "auto":
+        if "01_电影海报封面" in layout_names or "02_电影标准正文页" in layout_names:
+            detected_mode = "cinematic"
+        elif "01_封面页" in layout_names:
+            detected_mode = "standard"
+        else:
+            detected_mode = "rebrand"
+
+    if detected_mode == "standard":
+        required_layouts = ["01_封面页", "02_标准正文页", "03_章节页_风景A", "07_章节页_风景B", "09_章节页_风景C", "10_致谢封底页"]
+        for req in required_layouts:
+            if req not in layout_names:
+                issues.append(f"[FAIL][Master] 缺少标准母版版式: {req}")
+    elif detected_mode == "cinematic":
+        required_layouts = ["01_电影海报封面", "02_电影标准正文页", "03_电影沉浸章节页", "04_电影双栏正文页"]
+        for req in required_layouts:
+            if req not in layout_names:
+                issues.append(f"[FAIL][Master] 缺少电影风母版版式: {req}")
+    # rebrand 模式保留外部参考模板原有版式名，不强制要求中文母版名
 
     with zipfile.ZipFile(pptx_path, "r") as zf:
-        # 预加载 11 个母版的背景信息
+        # 预加载母版的背景信息
         layout_bgs: Dict[str, Tuple[Optional[str], Optional[Image.Image], Optional[str]]] = {}
         for idx, layout in enumerate(prs.slide_layouts, start=1):
             layout_bgs[layout.name] = _resolve_layout_bg(zf, idx)
 
-        # 2. 多图防撞图检查（当提供多张真实风景照时，校验封面、章节A、章节B、封底背景哈希互不重复）
+        # 2. 多图防撞图检查（按模式校验对应背景槽位）
         if require_unique_backgrounds:
-            bg_slots = ["01_封面页", "03_章节页_风景A", "07_章节页_风景B", "10_致谢封底页"]
+            if detected_mode == "standard":
+                bg_slots = ["01_封面页", "03_章节页_风景A", "07_章节页_风景B", "10_致谢封底页"]
+            elif detected_mode == "cinematic":
+                bg_slots = ["01_电影海报封面", "03_电影沉浸章节页"]
+            else:
+                bg_slots = []
             seen_md5: Dict[str, str] = {}
             for slot in bg_slots:
                 _, _, md5 = layout_bgs.get(slot, (None, None, None))
@@ -285,9 +310,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Automated QA gate checker for generated PPTX templates.")
     parser.add_argument("--pptx", required=True, help="Path to generated .pptx file")
     parser.add_argument("--require-unique-bg", action="store_true", help="Fail if cover/sections/ending share identical background image")
+    parser.add_argument("--mode", choices=["auto", "standard", "cinematic", "rebrand"], default="auto", help="Template QA mode (default: auto)")
     args = parser.parse_args()
 
-    ok, issues = run_qa_check(Path(args.pptx), require_unique_backgrounds=args.require_unique_bg)
+    ok, issues = run_qa_check(Path(args.pptx), require_unique_backgrounds=args.require_unique_bg, mode=args.mode)
     if ok:
         print(f"[PASS] QA 质检全部通过（对比度 / 碰撞重叠 / OpenXML 完整性 / 文字安全区 / 母版完整性 / 背景去重）：{args.pptx}")
         sys.exit(0)

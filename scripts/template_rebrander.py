@@ -252,16 +252,58 @@ def rebrand_reference_pptx(
                     src_p = valid_photos[photo_idx % len(valid_photos)]
                     photo_idx += 1
                     l, t, w, h = old_pic.left, old_pic.top, old_pic.width, old_pic.height
-                    tw_px = max(800, min(1920, int(round((w / 914400.0) * 144))))
-                    th_px = max(450, min(1080, int(round((h / 914400.0) * 144))))
+                    orig_rot = old_pic.rotation
+
+                    # 读取旧图的 r:embed 关系 ID 与翻转属性（flipH / flipV）
+                    old_el = old_pic._element
+                    old_rids = [
+                        v
+                        for blip in old_el.xpath(".//*[local-name()='blip']")
+                        for k, v in blip.attrib.items()
+                        if k.endswith("}embed")
+                    ]
+                    old_xfrm_list = old_el.xpath("./*[local-name()='spPr']/*[local-name()='xfrm']")
+                    flip_h = old_xfrm_list[0].get("flipH") if old_xfrm_list else None
+                    flip_v = old_xfrm_list[0].get("flipV") if old_xfrm_list else None
+
+                    # 严格按原图框真实宽高比计算裁剪尺寸，避免竖图框（如 4:6）被单独 clamp 拉伸
+                    aspect = max(0.1, float(w) / max(1.0, float(h)))
+                    long_edge = 1440
+                    if aspect >= 1.0:
+                        tw_px = long_edge
+                        th_px = max(120, int(round(long_edge / aspect)))
+                    else:
+                        th_px = long_edge
+                        tw_px = max(120, int(round(long_edge * aspect)))
+
                     cropped = work_tmp / f"_rebrand_pic_{s_i}_{replaced_photos}.jpg"
                     crop_to_aspect(src_p, target_size=(tw_px, th_px)).save(cropped, format="JPEG", quality=92)
-                    # 保持原层级位置：先添加新图再移至旧图 XML 位置并移除旧图
+
+                    # 保持原层级、原旋转角度与原翻转状态
                     new_pic = slide.shapes.add_picture(str(cropped), l, t, width=w, height=h)
-                    old_el = old_pic._element
+                    new_pic.rotation = orig_rot
                     new_el = new_pic._element
+                    new_xfrm_list = new_el.xpath("./*[local-name()='spPr']/*[local-name()='xfrm']")
+                    if new_xfrm_list:
+                        if flip_h is not None:
+                            new_xfrm_list[0].set("flipH", flip_h)
+                        if flip_v is not None:
+                            new_xfrm_list[0].set("flipV", flip_v)
+
                     old_el.addprevious(new_el)
                     old_el.getparent().remove(old_el)
+
+                    # 彻底断开孤立的旧图关系，确保原始照片不会残留在导出 .pptx 的 ppt/media/ 中
+                    remaining_embeds = {
+                        v
+                        for blip in slide._element.xpath(".//*[local-name()='blip']")
+                        for k, v in blip.attrib.items()
+                        if k.endswith("}embed")
+                    }
+                    for old_rid in old_rids:
+                        if old_rid not in remaining_embeds and old_rid in slide.part.rels:
+                            slide.part.drop_rel(old_rid)
+
                     replaced_photos += 1
 
         # 5. 在封面页右上安全留白区注入去背且暗底自动镂空变白的机构校徽

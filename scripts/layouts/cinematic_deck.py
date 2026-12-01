@@ -455,8 +455,8 @@ def build_cinematic_deck(
         _add_centered_brand(s1, ctx, pal, top=1.65, height=0.92)
         _fill_ph(s1, 0, sc.cover_title, size=38, color=pal.text_main, bold=True, align=PP_ALIGN.CENTER, line_spacing=1.22)
         motto_line = f'"{ctx.motto}"' if ctx.motto else f'"{ctx.org_name_en}"'
-        _fill_ph(s1, 1, motto_line, size=12, color=pal.text_body, align=PP_ALIGN.CENTER, line_spacing=1.35)
-        _add_text(s1, 2.2, 5.18, 8.933, 0.45, f"{ctx.full_org_display}   ·   {sc.cover_meta_prefix}   ·   2026.12", size=10.5, color=pal.text_muted, align=PP_ALIGN.CENTER)
+        _fill_ph(s1, 1, motto_line, size=12, color=pal.text_main, align=PP_ALIGN.CENTER, line_spacing=1.35)
+        _add_text(s1, 2.2, 5.18, 8.933, 0.45, f"{ctx.full_org_display}   ·   {sc.cover_meta_prefix}   ·   2026.12", size=10.5, color=pal.text_main, align=PP_ALIGN.CENTER)
 
         # 02. 全出血左文右景沉浸章节页（绑定 Layout 2）
         s2 = prs.slides.add_slide(layout_sec)
