@@ -32,10 +32,11 @@
 from __future__ import annotations
 
 import colorsys
+import hashlib
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from PIL import Image
 from pptx.chart.data import CategoryChartData
@@ -368,26 +369,75 @@ def _fill_ph(
     return False
 
 
+class _UniquePhotoPool:
+    """MD5 去重 + 全局不重复图片分配器：优先消费所有唯一图片，强制避免同页/相邻页撞图。"""
+
+    def __init__(self, raw_photos: List[Path]) -> None:
+        seen_md5: Set[str] = set()
+        self.photos: List[Path] = []
+        for p in raw_photos:
+            if not p or not p.exists():
+                continue
+            digest = hashlib.md5(p.read_bytes()).hexdigest()
+            if digest not in seen_md5:
+                seen_md5.add(digest)
+                self.photos.append(p)
+        self._usage: Dict[Path, int] = {p: 0 for p in self.photos}
+        self._last_used: Dict[Path, int] = {p: -999 for p in self.photos}
+        self._step = 0
+
+    @property
+    def unique_count(self) -> int:
+        return len(self.photos)
+
+    def next(self, avoid: Optional[Set[Path]] = None) -> Optional[Path]:
+        if not self.photos:
+            return None
+        avoid_set = avoid or set()
+        candidates = [p for p in self.photos if p not in avoid_set] or list(self.photos)
+        # 优先选择：使用次数最少 -> 距离上次使用最远（首次出现顺序自然保序）
+        chosen = min(candidates, key=lambda p: (self._usage[p], self._last_used[p]))
+        self._usage[chosen] += 1
+        self._last_used[chosen] = self._step
+        self._step += 1
+        return chosen
+
+    def next_group(self, count: int, avoid: Optional[Set[Path]] = None) -> List[Optional[Path]]:
+        """为同页多图（如三联画、双图画廊）分配一组互不相同的图片。"""
+        group: List[Optional[Path]] = []
+        local_avoid: Set[Path] = set(avoid or set())
+        for _ in range(count):
+            picked = self.next(avoid=local_avoid)
+            group.append(picked)
+            if picked is not None:
+                local_avoid.add(picked)
+        return group
+
+
 def build_cinematic_deck(
     ctx: RenderContext,
     raw_photos: List[Path],
     output_path: Path,
     tone: str = "auto",
 ) -> None:
-    """构建 14 页电影级全出血画册风 PPT（支持 6 种色彩基调，并注入原生电影正文母版）。"""
+    """构建 14 页电影级全出血画册风 PPT（支持 6 种色彩基调，注入原生电影正文母版，全局图片去重分配）。"""
     prs = ctx.prs
     sc = ctx.active_scenario
     pal = get_cinematic_palette(tone, ctx.colors)
-
-    def pick(idx: int) -> Optional[Path]:
-        return raw_photos[idx % len(raw_photos)] if raw_photos else None
+    pool = _UniquePhotoPool(raw_photos)
+    if 0 < pool.unique_count < 16:
+        print(
+            f"[TIP] 当前提供 {pool.unique_count} 张唯一实景图（电影风 14 页画册共 16 个视觉槽位）；"
+            f"已启用防同页/防相邻撞图轮换，如需全套 100% 零重复请提供 >= 16 张主体一致、色调协调的高清实景图。"
+        )
 
     with tempfile.TemporaryDirectory(prefix="cinematic_") as tmp:
         td = Path(tmp)
 
-        p0, p1, p2, p3 = pick(0), pick(1), pick(2), pick(3)
-        cover_bg = _make_cinematic_photo(p0, td / "master_cover.jpg", pal, mode="vignette") if p0 else None
-        sec_bg = _make_cinematic_photo(p1, td / "master_sec.jpg", pal, mode="fade_left") if p1 else None
+        p_cover = pool.next()
+        p_sec = pool.next(avoid={p_cover} if p_cover else None)
+        cover_bg = _make_cinematic_photo(p_cover, td / "master_cover.jpg", pal, mode="vignette") if p_cover else None
+        sec_bg = _make_cinematic_photo(p_sec, td / "master_sec.jpg", pal, mode="fade_left") if p_sec else None
 
         # 一次性向 .pptx 底层注入原生电影母版（按 Ctrl+M 新建幻灯片自动套用对应主题的「02_电影标准正文页」）
         setup_cinematic_master_layouts(ctx, pal, cover_bg=cover_bg, section_bg=sec_bg)
@@ -451,9 +501,10 @@ def build_cinematic_deck(
 
         # 05. 左栏超大数字 KPI + 右侧 60% 全出血大图
         s5 = prs.slides.add_slide(layout_canvas)
-        if p2:
+        p_s5 = pool.next(avoid={p_sec} if p_sec else None)
+        if p_s5:
             rp = td / "s5_right.jpg"
-            crop_to_aspect(p2, target_size=(1152, 1080)).save(rp, quality=94)
+            crop_to_aspect(p_s5, target_size=(1152, 1080)).save(rp, quality=94)
             s5.shapes.add_picture(str(rp), Inches(5.333), Inches(0), width=Inches(8.0), height=Inches(7.5))
 
         _add_text(s5, 0.72, 1.05, 4.1, 0.45, "MISSION & KEY SCALE", size=17, color=pal.text_main, bold=True)
@@ -469,8 +520,9 @@ def build_cinematic_deck(
 
         # 06. 左侧文字 + 极简无竖线横线参数表 + 右侧羽化大图
         s6 = prs.slides.add_slide(layout_canvas)
-        if p3:
-            bg6 = _make_cinematic_photo(p3, td / "s6.jpg", pal, mode="fade_left")
+        p_s6 = pool.next(avoid={p_s5} if p_s5 else None)
+        if p_s6:
+            bg6 = _make_cinematic_photo(p_s6, td / "s6.jpg", pal, mode="fade_left")
             s6.shapes.add_picture(str(bg6), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_text(s6, 0.72, 1.45, 5.8, 0.45, f"{ctx.org_name}  |  SYSTEM ARCHITECTURE", size=17, color=pal.text_main, bold=True)
@@ -490,9 +542,10 @@ def build_cinematic_deck(
 
         # 07. 左侧 58% 全出血大图 + 右侧 42% 单色原生柱状图
         s7 = prs.slides.add_slide(layout_canvas)
-        if p0:
+        p_s7 = pool.next(avoid={p_s6} if p_s6 else None)
+        if p_s7:
             lp = td / "s7_left.jpg"
-            crop_to_aspect(p0, target_size=(1114, 1080)).save(lp, quality=94)
+            crop_to_aspect(p_s7, target_size=(1114, 1080)).save(lp, quality=94)
             s7.shapes.add_picture(str(lp), Inches(0), Inches(0), width=Inches(7.733), height=Inches(7.5))
 
         _add_text(s7, 8.28, 1.00, 4.35, 0.45, "QUANTITATIVE PERFORMANCE", size=17, color=pal.text_main, bold=True)
@@ -518,8 +571,9 @@ def build_cinematic_deck(
 
         # 08. 全出血大图 + 左侧要点 + 底部实心圆环百分比徽章
         s8 = prs.slides.add_slide(layout_canvas)
-        if p1:
-            bg8 = _make_cinematic_photo(p1, td / "s8.jpg", pal, mode="fade_left")
+        p_s8 = pool.next(avoid={p_s7} if p_s7 else None)
+        if p_s8:
+            bg8 = _make_cinematic_photo(p_s8, td / "s8.jpg", pal, mode="fade_left")
             s8.shapes.add_picture(str(bg8), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_text(s8, 0.72, 1.25, 5.8, 0.50, f'"{sc.sec2_title}"', size=21, color=pal.text_main, bold=True)
@@ -541,14 +595,15 @@ def build_cinematic_deck(
             _add_text(s8, cx + 1.10, 5.04, 1.35, 0.65, lbl, size=10.5, color=pal.text_body, line_spacing=1.35)
         _add_cinematic_footer(s8, ctx, pal)
 
-        # 09. 电影宽银幕三联画摄影墙（NEW! Cinematic Triptych Gallery）
+        # 09. 电影宽银幕三联画摄影墙（NEW! Cinematic Triptych Gallery — 强制 3 张互不相同）
         s9 = prs.slides.add_slide(layout_canvas)
         _add_text(s9, 0.72, 0.52, 6.2, 0.44, "VISUAL SHOWCASE  |  THREE PERSPECTIVES", size=17, color=pal.text_main, bold=True)
         _add_text(s9, 7.60, 0.58, 5.0, 0.34, "三联画册构图 · 适用于多维度风貌 / 实验场景 / 核心成果并置", size=9.5, color=pal.text_muted, align=PP_ALIGN.RIGHT)
+        s9_photos = pool.next_group(3, avoid={p_s8} if p_s8 else None)
         triptych_meta = [
-            ("01", "核心平台与环境风貌", "展示标志性建筑、科研基地或核心业务现场全景", p0),
-            ("02", "关键过程与实验实拍", "呈现研发探索、装置运行或实地观测的高光瞬间", p1),
-            ("03", "成果落地与未来图景", "定格阶段性里程碑交付、应用生态与长远愿景", p2),
+            ("01", "核心平台与环境风貌", "展示标志性建筑、科研基地或核心业务现场全景", s9_photos[0]),
+            ("02", "关键过程与实验实拍", "呈现研发探索、装置运行或实地观测的高光瞬间", s9_photos[1]),
+            ("03", "成果落地与未来图景", "定格阶段性里程碑交付、应用生态与长远愿景", s9_photos[2]),
         ]
         card_w = 3.82
         gap = 0.22
@@ -563,17 +618,18 @@ def build_cinematic_deck(
             _add_text(s9, x + 0.22, 5.72, card_w - 0.44, 0.56, desc_t, size=9.5, color=pal.text_body, line_spacing=1.38)
         _add_cinematic_footer(s9, ctx, pal, rule_width=11.89)
 
-        # 10. 不对称画册双图策展页（NEW! Asymmetric Editorial Diptych）
+        # 10. 不对称画册双图策展页（NEW! Asymmetric Editorial Diptych — 强制 2 张互不相同）
         s10 = prs.slides.add_slide(layout_canvas)
-        if p3:
+        s10_photos = pool.next_group(2, avoid={p for p in s9_photos if p is not None})
+        if s10_photos[0]:
             lp10 = td / "s10_main.jpg"
-            crop_to_aspect(p3, target_size=(1160, 860)).save(lp10, quality=94)
+            crop_to_aspect(s10_photos[0], target_size=(1160, 860)).save(lp10, quality=94)
             s10.shapes.add_picture(str(lp10), Inches(0.72), Inches(0.72), width=Inches(7.35), height=Inches(5.20))
         _add_text(s10, 0.72, 6.08, 7.35, 0.38, "FIG. 01   —   主视觉全景特写：支持替换为高清摄影、建筑全景、产品渲染或实验显微大图", size=9.5, color=pal.text_muted)
 
-        if p2:
+        if s10_photos[1]:
             rp10 = td / "s10_sub.jpg"
-            crop_to_aspect(p2, target_size=(680, 520)).save(rp10, quality=94)
+            crop_to_aspect(s10_photos[1], target_size=(680, 520)).save(rp10, quality=94)
             s10.shapes.add_picture(str(rp10), Inches(8.42), Inches(0.72), width=Inches(4.19), height=Inches(3.12))
         _add_rect(s10, 8.42, 4.12, 0.55, 0.02, pal.text_main)
         _add_text(s10, 8.42, 4.28, 4.19, 0.42, "CURATED FOCUS", size=16, color=pal.text_main, bold=True)
@@ -586,9 +642,9 @@ def build_cinematic_deck(
 
         # 11. 满幅电影字幕式视觉特写页（NEW! Full-Bleed Cinema Letterbox Showcase）
         s11 = prs.slides.add_slide(layout_canvas)
-        p_hero = p0 or p3
-        if p_hero:
-            bg11 = _make_cinematic_photo(p_hero, td / "s11_full.jpg", pal, mode="fade_bottom", size=(1920, 1080))
+        p_s11 = pool.next(avoid={p for p in s10_photos if p is not None})
+        if p_s11:
+            bg11 = _make_cinematic_photo(p_s11, td / "s11_full.jpg", pal, mode="fade_bottom", size=(1920, 1080))
             s11.shapes.add_picture(str(bg11), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
         _add_rect(s11, 0.72, 4.92, 0.65, 0.025, pal.text_main)
         _add_text(s11, 0.72, 5.10, 5.8, 0.85, "FULL-BLEED\nCINEMA FEATURE", size=24, color=pal.text_main, bold=True, line_spacing=1.12)
@@ -601,8 +657,9 @@ def build_cinematic_deck(
 
         # 12. 全出血大图 + 右对齐编年要点流
         s12 = prs.slides.add_slide(layout_canvas)
-        if p2:
-            bg12 = _make_cinematic_photo(p2, td / "s12.jpg", pal, mode="fade_right")
+        p_s12 = pool.next(avoid={p_s11} if p_s11 else None)
+        if p_s12:
+            bg12 = _make_cinematic_photo(p_s12, td / "s12.jpg", pal, mode="fade_right")
             s12.shapes.add_picture(str(bg12), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
 
         _add_text(s12, 6.8, 0.95, 5.8, 0.48, "MILESTONES & IMPACT", size=20, color=pal.text_main, bold=True, align=PP_ALIGN.RIGHT)
@@ -618,7 +675,7 @@ def build_cinematic_deck(
             _add_text(s12, 6.8, y + 0.36, 5.8, 0.65, body, size=10.5, color=pal.text_body, align=PP_ALIGN.RIGHT, line_spacing=1.40)
         _add_cinematic_footer(s12, ctx, pal)
 
-        # 13. 左栏（极简细框胶囊）+ 右侧双竖图画廊
+        # 13. 左栏（极简细框胶囊）+ 右侧双竖图画廊（强制 2 张互不相同）
         s13 = prs.slides.add_slide(layout_canvas)
         _add_text(s13, 0.72, 1.15, 3.6, 0.45, "CORE VISION", size=18, color=pal.text_main, bold=True)
         _add_text(s13, 0.72, 1.78, 3.5, 2.65, "右侧采用杂志画册最经典的双竖版大片并排构图，左侧保持大面积呼吸留白与极简细线胶囊标签，高级感不言自明。", size=12, color=pal.text_body, line_spacing=1.60)
@@ -628,16 +685,18 @@ def build_cinematic_deck(
         set_line_alpha(pill, pal.text_muted, width_pt=0.75, alpha_pct=85)
         _add_text(s13, 0.82, 5.85, 2.65, 0.24, f"{ctx.org_name} · {ctx.sub_org_name or 'Official'}", size=9, color=pal.text_body, align=PP_ALIGN.CENTER)
 
-        for g_idx, (gx, src_p) in enumerate([(4.75, p1), (8.82, p3)]):
+        s13_photos = pool.next_group(2, avoid={p_s12} if p_s12 else None)
+        for g_idx, (gx, src_p) in enumerate([(4.75, s13_photos[0]), (8.82, s13_photos[1])]):
             if src_p:
                 vp = td / f"s13_v{g_idx}.jpg"
                 crop_to_aspect(src_p, target_size=(760, 1120)).save(vp, quality=94)
                 s13.shapes.add_picture(str(vp), Inches(gx), Inches(0.72), width=Inches(3.78), height=Inches(5.78))
         _add_cinematic_footer(s13, ctx, pal, rule_width=11.88)
 
-        # 14. 电影海报级居中致谢封底
+        # 14. 电影海报级居中致谢封底（避开封面与上一页图片）
         s14 = prs.slides.add_slide(layout_canvas)
-        p_end = pick(3) or p0
+        end_avoid = {p for p in [p_cover, *s13_photos] if p is not None}
+        p_end = pool.next(avoid=end_avoid)
         if p_end:
             bg14 = _make_cinematic_photo(p_end, td / "s14.jpg", pal, mode="vignette")
             s14.shapes.add_picture(str(bg14), Inches(0), Inches(0), width=prs.slide_width, height=prs.slide_height)
