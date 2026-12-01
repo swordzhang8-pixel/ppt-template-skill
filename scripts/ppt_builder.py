@@ -38,10 +38,12 @@ from image_processor import (
     clean_and_trim_logo,
     crop_to_aspect,
     generate_motif_overlay,
+    inspect_logo_integrity,
     is_monochrome_logo,
     make_editorial_cover_bg,
     make_logo_watermark,
     make_section_bg,
+    prepare_logo_preserve_original,
     recolor_transparent_png,
 )
 from layouts.cinematic_deck import build_cinematic_deck
@@ -360,8 +362,14 @@ def build_template(config: Dict[str, Any]) -> Path:
         brand_target_hex = "#FFFFFF" if skin.is_dark else colors["primary"]
         keep_original_brand_color = False
 
+        skip_logo_bg = bool(assets.get("skip_logo_bg_removal", False))
         if logo_raw and Path(logo_raw).exists():
-            raw_clean_logo = clean_and_trim_logo(logo_raw, tmp_path / "logo_clean.png")
+            if skip_logo_bg:
+                raw_clean_logo = prepare_logo_preserve_original(logo_raw, tmp_path / "logo_clean.png")
+            else:
+                raw_clean_logo = clean_and_trim_logo(logo_raw, tmp_path / "logo_clean.png")
+            for w_msg in inspect_logo_integrity(logo_raw, raw_clean_logo):
+                print(f"[WARN][LogoIntegrity] {w_msg}")
             watermark_logo = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm.png", colors["primary"], alpha_ratio=0.055)
             watermark_white = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm_white.png", "#FFFFFF", alpha_ratio=0.07)
 

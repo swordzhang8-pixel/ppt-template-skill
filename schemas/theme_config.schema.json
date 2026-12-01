@@ -73,7 +73,12 @@
     "assets": {
       "type": "object",
       "properties": {
-        "logo_path": { "type": ["string", "null"], "description": "本地校徽/Logo 图片路径（用于主徽章与内页淡彩水印）" },
+        "logo_path": { "type": ["string", "null"], "description": "本地校徽/Logo 图片路径（优先透明底 PNG，用于主徽章与内页淡彩水印）" },
+        "skip_logo_bg_removal": {
+          "type": "boolean",
+          "default": false,
+          "description": "保留原图、跳过自动四边泛洪去背（遇到封闭区域、混合背景、压缩细字或本身已透明的校徽时建议设为 true）"
+        },
         "secondary_logo_path": { "type": ["string", "null"], "description": "可选：二级学院/实验室/合作单位联名 Logo 路径（自动去背紧致裁剪）" },
         "wordmark_path": { "type": ["string", "null"], "description": "可选：公开的官方书法校名/单位标准字图片路径（自动去背紧致裁剪）" },
         "lockup_path": { "type": ["string", "null"], "description": "可选：官方「校徽+校名」标准横向组合图路径（优先级最高，自动去背紧致裁剪）" },

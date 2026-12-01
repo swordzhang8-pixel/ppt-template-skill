@@ -55,7 +55,7 @@ WATERMARK_DOMAIN_BLACKLIST = (
     "bigstockphoto.com",
 )
 
-# 非本部/非实景实体黑名单词（防止混入附属医院、地铁站、平面图、海报等）
+# 非本部/非实景实体黑名单词（防止混入附属医院、地铁站、人物肖像、细长横幅、平面图、标志等）
 ENTITY_BLACKLIST_KEYWORDS = (
     "hospital",
     "附属医院",
@@ -76,56 +76,96 @@ ENTITY_BLACKLIST_KEYWORDS = (
     "海报",
     "poster",
     "banner",
+    "横幅",
+    "条幅",
+    "展板",
     "校徽",
     "logo",
     "emblem",
+    "icon",
+    "avatar",
+    "portrait",
+    "headshot",
+    "肖像",
+    "头像",
+    "人像",
+    "合影",
+    "证件照",
 )
 
 
-def _http_get(url: str, timeout: float = 8.0) -> Optional[bytes]:
+def _http_get(url: str, timeout: float = 8.0) -> Tuple[Optional[bytes], Optional[str]]:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:
-                return None
-            return resp.read()
-    except Exception:
-        return None
+                return None, f"http_{resp.status}"
+            return resp.read(), None
+    except Exception as exc:
+        return None, type(exc).__name__
 
 
-def _is_blacklisted(url: str, title: str = "") -> bool:
+def _classify_blacklist(url: str, title: str = "") -> Optional[str]:
     u_low = url.lower()
     t_low = title.lower()
     if any(dom in u_low for dom in WATERMARK_DOMAIN_BLACKLIST):
-        return True
+        return "watermark"
     if any(kw in u_low or kw in t_low for kw in ENTITY_BLACKLIST_KEYWORDS):
-        return True
-    return False
+        return "off_entity"
+    return None
 
 
-def _search_bing_images(query: str, host: str = "cn.bing.com", limit: int = 24, timeout: float = 6.0) -> List[Tuple[str, str]]:
-    """Bing 公开图片检索：支持 cn.bing.com（中国大陆免 VPN）与 www.bing.com（海外免 VPN）。"""
+def _search_bing_images(
+    query: str,
+    host: str = "cn.bing.com",
+    limit: int = 24,
+    timeout: float = 6.0,
+    diag: Optional[Dict[str, int]] = None,
+) -> List[Tuple[str, str, str]]:
+    """Bing 公开图片检索：返回 (murl, title, source_page_url)，并记录网络/解析/过滤分项诊断。"""
     q = urllib.parse.quote(query)
     url = f"https://{host}/images/async?q={q}&first=1&count={limit}&qft=+filterui:imagesize-large"
-    raw = _http_get(url, timeout=timeout)
+    raw, err = _http_get(url, timeout=timeout)
     if not raw:
+        if diag is not None:
+            diag["network_failed"] += 1
         return []
     text = raw.decode("utf-8", errors="ignore")
-    results: List[Tuple[str, str]] = []
-    for m_attr in re.findall(r'm="(\{[^"]+\})"', text):
+    matches = re.findall(r'm="(\{[^"]+\})"', text)
+    if not matches:
+        if diag is not None:
+            diag["parse_empty"] += 1
+        return []
+    results: List[Tuple[str, str, str]] = []
+    for m_attr in matches:
         try:
             obj = json.loads(html.unescape(m_attr))
             murl = obj.get("murl", "")
             title = obj.get("t", "")
-            if murl.startswith("http") and not _is_blacklisted(murl, title):
-                results.append((murl, title))
+            purl = obj.get("purl", "")
+            if not murl.startswith("http"):
+                continue
+            reason = _classify_blacklist(murl, title)
+            if reason == "watermark":
+                if diag is not None:
+                    diag["filtered_watermark"] += 1
+                continue
+            if reason == "off_entity":
+                if diag is not None:
+                    diag["filtered_off_entity"] += 1
+                continue
+            results.append((murl, title, purl))
         except Exception:
             continue
     return results
 
 
-def _search_wikimedia_commons(query: str, limit: int = 12) -> List[Tuple[str, str]]:
-    """可选增强通道（4 秒短超时）：连通时补充 CC 开源高清原图，国内无代理自动跳过。"""
+def _search_wikimedia_commons(
+    query: str,
+    limit: int = 12,
+    diag: Optional[Dict[str, int]] = None,
+) -> List[Tuple[str, str, str]]:
+    """可选增强通道（4 秒短超时）：返回 (img_url, title, description_page_url)。"""
     params = urllib.parse.urlencode(
         {
             "action": "query",
@@ -140,15 +180,23 @@ def _search_wikimedia_commons(query: str, limit: int = 12) -> List[Tuple[str, st
         }
     )
     url = f"https://commons.wikimedia.org/w/api.php?{params}"
-    raw = _http_get(url, timeout=4.0)
+    raw, err = _http_get(url, timeout=4.0)
     if not raw:
+        if diag is not None:
+            diag["network_failed"] += 1
         return []
     try:
         data = json.loads(raw.decode("utf-8"))
         pages = data.get("query", {}).get("pages", {})
     except Exception:
+        if diag is not None:
+            diag["parse_empty"] += 1
         return []
-    results: List[Tuple[str, str]] = []
+    if not pages:
+        if diag is not None:
+            diag["parse_empty"] += 1
+        return []
+    results: List[Tuple[str, str, str]] = []
     for p in pages.values():
         title = p.get("title", "")
         infos = p.get("imageinfo") or []
@@ -156,10 +204,20 @@ def _search_wikimedia_commons(query: str, limit: int = 12) -> List[Tuple[str, st
             continue
         info = infos[0]
         img_url = info.get("thumburl") or info.get("url") or ""
+        src_page = info.get("descriptionurl") or ""
         w = info.get("width", 0)
         h = info.get("height", 0)
-        if img_url and w >= 1100 and h >= 620 and not _is_blacklisted(img_url, title):
-            results.append((img_url, title))
+        if w < 1100 or h < 620:
+            if diag is not None:
+                diag["filtered_small_size"] += 1
+            continue
+        reason = _classify_blacklist(img_url, title)
+        if reason:
+            if diag is not None:
+                diag[f"filtered_{reason}"] += 1
+            continue
+        if img_url:
+            results.append((img_url, title, src_page))
     return results
 
 
@@ -227,36 +285,47 @@ def fetch_candidates(
         except Exception:
             pass
 
-    # 2. 全球免 VPN 自动路由（中国大陆免 VPN + 海外免 VPN 自动切换，短超时绝不卡死）
-    candidates: List[Tuple[str, str]] = []
+    # 2. 全球免 VPN 自动路由 + 分项失败诊断（网络失败 / 解析不到 / 尺寸不足 / 比例不符 / 内容黑名单 / 重复）
+    diag: Dict[str, int] = {
+        "network_failed": 0,
+        "parse_empty": 0,
+        "filtered_watermark": 0,
+        "filtered_off_entity": 0,
+        "filtered_small_size": 0,
+        "filtered_bad_aspect": 0,
+        "filtered_duplicate": 0,
+        "download_failed": 0,
+    }
+    candidates: List[Tuple[str, str, str]] = []
     target_pool = max(24, count * 3)
     if region == "cn":
-        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=7.0))
+        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=7.0, diag=diag))
     elif region == "global":
         if enable_wikimedia:
-            candidates.extend(_search_wikimedia_commons(query, limit=14))
+            candidates.extend(_search_wikimedia_commons(query, limit=14, diag=diag))
         if len(candidates) < target_pool:
-            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=6.0))
+            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=6.0, diag=diag))
     else:
-        # auto 模式：先试 cn.bing.com（国内免VPN快，海外亦多可连），若不足再无缝补充 www.bing.com 与 Wikimedia（均带短超时）
-        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=5.0))
+        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=5.0, diag=diag))
         if len(candidates) < count * 2:
-            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=5.0))
+            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=5.0, diag=diag))
         if enable_wikimedia and len(candidates) < count * 2:
-            candidates.extend(_search_wikimedia_commons(query, limit=12))
+            candidates.extend(_search_wikimedia_commons(query, limit=12, diag=diag))
 
     seen_md5: set[str] = set()
     saved_paths: List[Path] = []
     saved_meta: List[Dict[str, Any]] = []
 
-    for url, title in candidates:
+    for url, title, source_page in candidates:
         if len(saved_paths) >= count:
             break
-        raw = _http_get(url, timeout=7.0)
+        raw, dl_err = _http_get(url, timeout=7.0)
         if not raw or len(raw) < 25_000:
+            diag["download_failed"] += 1
             continue
         digest = hashlib.md5(raw).hexdigest()
         if digest in seen_md5:
+            diag["filtered_duplicate"] += 1
             continue
         tmp_file = out_dir / f"_tmp_{len(saved_paths)+1}.bin"
         tmp_file.write_bytes(raw)
@@ -264,7 +333,13 @@ def fetch_candidates(
             with Image.open(tmp_file) as im:
                 iw, ih = im.size
                 aspect = iw / max(1, ih)
-                if iw < min_width or ih < min_height or not (0.65 <= aspect <= 2.45):
+                if iw < min_width or ih < min_height:
+                    diag["filtered_small_size"] += 1
+                    tmp_file.unlink(missing_ok=True)
+                    continue
+                # 仅接受适合 PPT 风景/建筑构图的横幅比例 (1.15~2.15)，拦截竖版肖像与超长细横幅
+                if not (1.15 <= aspect <= 2.15):
+                    diag["filtered_bad_aspect"] += 1
                     tmp_file.unlink(missing_ok=True)
                     continue
                 rgb = im.convert("RGB")
@@ -273,27 +348,45 @@ def fetch_candidates(
             tmp_file.unlink(missing_ok=True)
             seen_md5.add(digest)
             saved_paths.append(dest)
-            saved_meta.append({"id": len(saved_paths), "path": str(dest.resolve()), "width": iw, "height": ih, "title": title[:80], "url": url})
+            saved_meta.append(
+                {
+                    "id": len(saved_paths),
+                    "path": str(dest.resolve()),
+                    "width": iw,
+                    "height": ih,
+                    "title": title[:100],
+                    "url": url,
+                    "source_page": source_page,
+                }
+            )
         except Exception:
+            diag["download_failed"] += 1
             tmp_file.unlink(missing_ok=True)
             continue
 
     contact_sheet = _build_contact_sheet(saved_paths, out_dir / "contact_sheet.png") if saved_paths else None
     manifest = {
         "query": query,
+        "region": region,
+        "diagnostics": diag,
         "candidates": saved_meta,
         "contact_sheet": str(contact_sheet.resolve()) if contact_sheet else None,
         "selected": [m["path"] for m in saved_meta],
     }
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    print(
+        f"[DIAG] 采图诊断: 成功={len(saved_paths)} | 网络失败={diag['network_failed']} | 页面解析为空={diag['parse_empty']} | "
+        f"下载失败={diag['download_failed']} | 尺寸不足={diag['filtered_small_size']} | 比例不符(肖像/横幅)={diag['filtered_bad_aspect']} | "
+        f"内容/实体不符={diag['filtered_off_entity']} | 水印黑名单={diag['filtered_watermark']} | 去重={diag['filtered_duplicate']}"
+    )
     if len(saved_paths) < 4:
         print(
             f"[FUSE TRIGGERED] 本轮仅抓到 {len(saved_paths)} 张达标高清实景图（< 4 张）。"
-            f"请勿继续死磕搜图浪费 Token，建议直接使用用户本地照片或调用 image-generator 生成同色调氛围图兜底！"
+            f"请结合上方 [DIAG] 原因排查，或直接使用用户本地照片 / image-generator 兜底。"
         )
     else:
-        print(f"[OK] 已抓取 {len(saved_paths)} 张去重高清候选图，联系表：{contact_sheet}")
+        print(f"[OK] 已抓取 {len(saved_paths)} 张去重高清候选图（已保留 source_page 来源页），联系表：{contact_sheet}")
         print(f"[NEXT] Agent 仅需调用 1 次 read_file 查看 {contact_sheet}，再运行 --select 1,3,5,... 固化选图。")
     return manifest
 

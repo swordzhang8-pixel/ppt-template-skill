@@ -123,6 +123,7 @@ def _get_effective_font_color(paragraph: Any, layout_default_hex: str = "#162032
 def run_qa_check(
     pptx_path: Path,
     require_unique_backgrounds: bool = False,
+    require_bg_photo: bool = False,
     mode: str = "auto",
 ) -> Tuple[bool, List[str]]:
     issues: List[str] = []
@@ -162,8 +163,8 @@ def run_qa_check(
         for idx, layout in enumerate(prs.slide_layouts, start=1):
             layout_bgs[layout.name] = _resolve_layout_bg(zf, idx)
 
-        # 2. 多图防撞图检查（按模式校验对应背景槽位）
-        if require_unique_backgrounds:
+        # 2. 多图防撞图 & 建筑背景存在性检查
+        if require_unique_backgrounds or require_bg_photo:
             if detected_mode == "standard":
                 bg_slots = ["01_封面页", "03_章节页_风景A", "07_章节页_风景B", "10_致谢封底页"]
             elif detected_mode == "cinematic":
@@ -171,13 +172,18 @@ def run_qa_check(
             else:
                 bg_slots = []
             seen_md5: Dict[str, str] = {}
+            photo_count = 0
             for slot in bg_slots:
-                _, _, md5 = layout_bgs.get(slot, (None, None, None))
-                if md5:
-                    if md5 in seen_md5:
-                        issues.append(f"[FAIL][Uniqueness] 版式「{slot}」与「{seen_md5[md5]}」使用了重复背景图！")
-                    else:
-                        seen_md5[md5] = slot
+                _, bg_pil, md5 = layout_bgs.get(slot, (None, None, None))
+                if bg_pil is not None and md5:
+                    photo_count += 1
+                    if require_unique_backgrounds:
+                        if md5 in seen_md5:
+                            issues.append(f"[FAIL][Uniqueness] 版式「{slot}」与「{seen_md5[md5]}」使用了重复背景图！")
+                        else:
+                            seen_md5[md5] = slot
+                elif require_bg_photo or require_unique_backgrounds:
+                    issues.append(f"[FAIL][MissingPhoto] 版式「{slot}」缺少真实建筑/风景背景图（仅纯色底），不允许作为完整实景模板交付！")
 
         # 3. 逐页文字对比度 & 封面/章节安全区越界检查
         for s_idx, slide in enumerate(prs.slides, start=1):
@@ -303,19 +309,69 @@ def run_qa_check(
             except Exception:
                 pass
 
+        # 7. 校徽/Logo 视觉健康检查（拦截疑似透明转黑底发黑损坏与残留白底矩形）
+        import io as _io
+        logo_targets: List[Tuple[str, bytes]] = []
+        for l_idx, layout in enumerate(prs.slide_layouts, start=1):
+            for pic in layout._element.xpath(".//*[local-name()='pic']"):
+                cnv = pic.xpath("./*[local-name()='nvPicPr']/*[local-name()='cNvPr']")
+                pname = cnv[0].get("name", "") if cnv else ""
+                if not any(k in pname for k in ("Logo", "Wordmark", "Lockup")):
+                    continue
+                blips = pic.xpath(".//*[local-name()='blip']")
+                if not blips:
+                    continue
+                rid = next((v for k, v in blips[0].attrib.items() if k.endswith("}embed")), None)
+                if rid and rid in layout.part.rels:
+                    try:
+                        logo_targets.append((f"{layout.name}/{pname}", layout.part.rels[rid].target_part.blob))
+                    except Exception:
+                        pass
+        seen_logo_md5: set[str] = set()
+        for label, blob in logo_targets:
+            md5_l = hashlib.md5(blob).hexdigest()
+            if md5_l in seen_logo_md5:
+                continue
+            seen_logo_md5.add(md5_l)
+            try:
+                with Image.open(_io.BytesIO(blob)) as lim:
+                    lrgba = lim.convert("RGBA")
+                    lw, lh = lrgba.size
+                    lpx = lrgba.load()
+                    ldata = list(lrgba.get_flattened_data() if hasattr(lrgba, "get_flattened_data") else lrgba.getdata())
+                lopaque = [(r, g, b) for r, g, b, a in ldata if a > 30]
+                if not lopaque:
+                    issues.append(f"[FAIL][LogoHealth] {label} 完全透明无内容！")
+                    continue
+                dark_ratio = sum(1 for r, g, b in lopaque if (0.299 * r + 0.587 * g + 0.114 * b) < 25) / len(lopaque)
+                if dark_ratio >= 0.85:
+                    issues.append(f"[FAIL][LogoHealth] {label} 非透明区域 {dark_ratio*100:.0f}% 发黑，疑似透明通道丢失/转黑底损坏！")
+                corners = [lpx[0, 0], lpx[lw - 1, 0], lpx[0, lh - 1], lpx[lw - 1, lh - 1]]
+                if all(a > 220 and (0.299 * r + 0.587 * g + 0.114 * b) >= 242 for r, g, b, a in corners):
+                    issues.append(f"[FAIL][LogoHealth] {label} 四角均为不透明纯白，疑似残留白底矩形未去背！")
+            except Exception:
+                pass
+
     return len(issues) == 0, issues
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Automated QA gate checker for generated PPTX templates.")
     parser.add_argument("--pptx", required=True, help="Path to generated .pptx file")
-    parser.add_argument("--require-unique-bg", action="store_true", help="Fail if cover/sections/ending share identical background image")
+    parser.add_argument("--require-unique-bg", action="store_true", help="Fail if cover/sections/ending lack photos or share identical background image")
+    parser.add_argument("--require-bg-photo", action="store_true", help="Fail if cover/sections lack real architectural/landscape background photos")
     parser.add_argument("--mode", choices=["auto", "standard", "cinematic", "rebrand"], default="auto", help="Template QA mode (default: auto)")
     args = parser.parse_args()
 
-    ok, issues = run_qa_check(Path(args.pptx), require_unique_backgrounds=args.require_unique_bg, mode=args.mode)
+    ok, issues = run_qa_check(
+        Path(args.pptx),
+        require_unique_backgrounds=args.require_unique_bg,
+        require_bg_photo=args.require_bg_photo,
+        mode=args.mode,
+    )
     if ok:
-        print(f"[PASS] QA 质检全部通过（对比度 / 碰撞重叠 / OpenXML 完整性 / 文字安全区 / 母版完整性 / 背景去重）：{args.pptx}")
+        print(f"[PASS] 自动技术质检通过（对比度 / 碰撞重叠 / OpenXML 完整性 / 校徽健康 / 母版与背景）：{args.pptx}")
+        print("[NOTE] 自动 QA [PASS] 仅覆盖技术指标，不能替代人工/多模态视觉终检（细字残缺、校徽细节、建筑主体美感仍需开图复核）。")
         sys.exit(0)
     else:
         print(f"[QA FAILED] 发现 {len(issues)} 项问题：")

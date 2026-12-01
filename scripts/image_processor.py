@@ -207,6 +207,71 @@ def add_subtle_darkmode_backing(logo_path: str | Path, output_path: str | Path) 
     return out
 
 
+def prepare_logo_preserve_original(src_path: str | Path, output_path: str | Path) -> Path:
+    """
+    保留原图、跳过去背模式（skip_logo_bg_removal=True）：
+    完整保留原始透明通道与内部细节，不做四边泛洪去背（仅对已有透明边的 PNG 裁剪外部纯透明留白），
+    适用于自带透明底、封闭复杂图形、混合背景或含精细小字的标志。
+    """
+    img = Image.open(src_path).convert("RGBA")
+    bbox = img.getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out, format="PNG")
+    return out
+
+
+def inspect_logo_integrity(raw_path: str | Path, processed_path: Optional[str | Path] = None) -> List[str]:
+    """
+    标志素材完整性检查：
+    1. 检查是否疑似“透明转黑底”发黑损坏（极黑像素占比异常偏高）；
+    2. 检查处理后是否残留纯白不透明矩形边框（去背失败）；
+    3. 对比处理前后有效前景像素比例，拦截细字被啃伤或内部镂空被误填充。
+    返回告警列表（空列表表示通过）。
+    """
+    warnings: List[str] = []
+    target_path = Path(processed_path) if processed_path else Path(raw_path)
+    if not target_path.exists():
+        return [f"标志文件不存在: {target_path}"]
+
+    with Image.open(target_path) as im_t:
+        rgba = im_t.convert("RGBA")
+        w, h = rgba.size
+        px = rgba.load()
+        data = list(rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata())
+
+    opaque = [(r, g, b) for r, g, b, a in data if a > 30]
+    if not opaque:
+        return ["标志处理后完全透明（所有内容丢失），请开启 skip_logo_bg_removal=true 保留原图！"]
+
+    very_dark = sum(1 for r, g, b in opaque if (0.299 * r + 0.587 * g + 0.114 * b) < 25)
+    if (very_dark / len(opaque)) >= 0.85:
+        warnings.append("标志非透明区域 85%+ 接近纯黑，疑似透明 PNG 误转 JPG 导致黑底损坏，请检查原图！")
+
+    # 检查四个角点是否全是不透明纯白（疑似残留白底矩形）
+    corners = [px[0, 0], px[w - 1, 0], px[0, h - 1], px[w - 1, h - 1]]
+    if all(a > 220 and (0.299 * r + 0.587 * g + 0.114 * b) >= 242 for r, g, b, a in corners):
+        warnings.append("标志四角仍为不透明纯白，疑似存在白底矩形残留（建议提供透明底 PNG 或检查背景色）。")
+
+    # 若提供处理前后双图，对比非白有效前景像素变化率
+    if processed_path and Path(raw_path).exists() and Path(raw_path).resolve() != target_path.resolve():
+        with Image.open(raw_path) as im_r:
+            raw_rgba = im_r.convert("RGBA")
+            raw_data = list(raw_rgba.get_flattened_data() if hasattr(raw_rgba, "get_flattened_data") else raw_rgba.getdata())
+        raw_ink = sum(1 for r, g, b, a in raw_data if a > 30 and (0.299 * r + 0.587 * g + 0.114 * b) < 235)
+        proc_ink = sum(1 for r, g, b, a in data if a > 30 and (0.299 * r + 0.587 * g + 0.114 * b) < 235)
+        if raw_ink > 50:
+            ratio = proc_ink / raw_ink
+            if ratio < 0.35:
+                warnings.append(f"标志去背后有效前景像素骤降至 {ratio*100:.0f}%，疑似细字/镂空被过度擦除，建议开启 skip_logo_bg_removal=true！")
+            elif ratio > 1.85:
+                warnings.append(f"标志处理后前景像素激增至 {ratio*100:.0f}%，疑似内部镂空背景被误填充！")
+
+    return warnings
+
+
 def recolor_transparent_png(src_path: str | Path, output_path: str | Path, target_hex: str) -> Path:
     """
     将单色透明底 PNG 重染为 target_hex（用于暗黑风纯白校徽/书法校名、政务红/生态绿变色）。
