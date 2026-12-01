@@ -276,13 +276,13 @@ def _add_layout_brand_header(layout: Any, ctx: RenderContext, left: float, top: 
             cursor_x += wm_w
         else:
             if compact:
-                _add_layout_text(layout, cursor_x, top + height * 0.22, 3.4, height * 0.6, ctx.full_org_display, font_size=10, color_hex=TEXT_MUTED, bold=True)
+                _add_layout_text(layout, cursor_x, top + height * 0.22, 3.4, height * 0.6, ctx.full_org_display, font_size=10, color_hex=ctx.active_skin.text_muted, bold=True)
                 cursor_x += 2.6
             else:
                 if ctx.clean_logo and ctx.clean_logo.exists():
                     _add_layout_rect(layout, cursor_x - 0.10, top + height * 0.14, 0.015, height * 0.72, LINE_MUTED)
-                _add_layout_text(layout, cursor_x, top + height * 0.10, 3.8, 0.38, ctx.full_org_display, font_size=17, color_hex=ctx.colors["primary"], bold=True)
-                _add_layout_text(layout, cursor_x, top + height * 0.56, 3.8, 0.26, ctx.org_name_en, font_size=9, color_hex=TEXT_MUTED)
+                _add_layout_text(layout, cursor_x, top + height * 0.10, 3.8, 0.38, ctx.full_org_display, font_size=17, color_hex=ctx.active_skin.highlight_primary, bold=True)
+                _add_layout_text(layout, cursor_x, top + height * 0.56, 3.8, 0.26, ctx.org_name_en, font_size=9, color_hex=ctx.active_skin.text_muted)
                 cursor_x += 3.6
 
     # 右侧自动衔接联名第二 Logo（院徽 / 实验室 / 合作单位）
@@ -467,11 +467,11 @@ def setup_master_layouts(ctx: RenderContext) -> None:
     _clear_layout_placeholders(l_two, keep_indices=(0, 1, 2))
     for ph in l_two.placeholders:
         if ph.placeholder_format.idx == 0:
-            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=ctx.colors["text_dark"], bold=True)
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=sk.text_primary, bold=True)
         elif ph.placeholder_format.idx == 1:
-            _style_placeholder(ph, 0.75, 1.85, 5.55, 4.80, font_size=14, color_hex="#334155")
+            _style_placeholder(ph, 0.75, 1.85, 5.55, 4.80, font_size=14, color_hex=sk.text_body)
         elif ph.placeholder_format.idx == 2:
-            _style_placeholder(ph, 7.03, 1.85, 5.55, 4.80, font_size=14, color_hex="#334155")
+            _style_placeholder(ph, 7.03, 1.85, 5.55, 4.80, font_size=14, color_hex=sk.text_body)
 
     # 4. 05_对比正文页
     l_cmp = layouts[IDX_CONTENT_COMPARE]
@@ -483,15 +483,15 @@ def setup_master_layouts(ctx: RenderContext) -> None:
     for ph in l_cmp.placeholders:
         idx = ph.placeholder_format.idx
         if idx == 0:
-            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=ctx.colors["text_dark"], bold=True)
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=sk.text_primary, bold=True)
         elif idx == 1:
             _style_placeholder(ph, 0.75, 1.92, 5.55, 0.42, font_size=16, color_hex=ctx.colors["primary"], bold=True)
         elif idx == 2:
-            _style_placeholder(ph, 0.75, 2.45, 5.55, 4.20, font_size=13, color_hex="#334155")
+            _style_placeholder(ph, 0.75, 2.45, 5.55, 4.20, font_size=13, color_hex=sk.text_body)
         elif idx == 3:
             _style_placeholder(ph, 7.03, 1.92, 5.55, 0.42, font_size=16, color_hex=ctx.colors["accent"], bold=True)
         elif idx == 4:
-            _style_placeholder(ph, 7.03, 2.45, 5.55, 4.20, font_size=13, color_hex="#334155")
+            _style_placeholder(ph, 7.03, 2.45, 5.55, 4.20, font_size=13, color_hex=sk.text_body)
 
     # 5. 06_自由图文正文页
     l_free = layouts[IDX_CONTENT_FREE]
@@ -507,11 +507,11 @@ def setup_master_layouts(ctx: RenderContext) -> None:
     for ph in l_cap.placeholders:
         idx = ph.placeholder_format.idx
         if idx == 0:
-            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=ctx.colors["text_dark"], bold=True)
+            _style_placeholder(ph, 0.75, 0.92, 11.83, 0.56, font_size=24, color_hex=sk.text_primary, bold=True)
         elif idx == 1:
-            _style_placeholder(ph, 6.20, 1.85, 6.38, 4.80, font_size=13, color_hex=TEXT_MUTED)
+            _style_placeholder(ph, 6.20, 1.85, 6.38, 4.80, font_size=13, color_hex=ctx.active_skin.text_muted)
         elif idx == 2:
-            _style_placeholder(ph, 0.75, 1.85, 5.05, 4.80, font_size=13, color_hex="#334155")
+            _style_placeholder(ph, 0.75, 1.85, 5.05, 4.80, font_size=13, color_hex=sk.text_body)
 
     # 9. 10_致谢封底页
     l_end = layouts[IDX_ENDING]

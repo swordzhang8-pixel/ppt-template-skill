@@ -64,9 +64,12 @@ def _apply_palette_tokens(svg_text: str, palette: Dict[str, str]) -> str:
 def build_svg_palette(colors: Dict[str, str], skin: Any) -> Dict[str, str]:
     """将机构主题色 + 当前皮肤语义色统一映射为 SVG 占位符字典。"""
     return {
-        "primary": skin.highlight_primary if skin.is_dark else colors["primary"],
-        "secondary": skin.highlight_secondary if skin.is_dark else colors["secondary"],
-        "accent": skin.highlight_accent if skin.is_dark else colors["accent"],
+        "primary": colors["primary"],
+        "secondary": colors["secondary"],
+        "accent": colors["accent"],
+        "primary_text": skin.highlight_primary,
+        "secondary_text": skin.highlight_secondary,
+        "accent_text": skin.highlight_accent,
         "canvas": skin.canvas_bg,
         "panel": skin.surface_bg,
         "panel_alt": skin.surface_alt_bg,

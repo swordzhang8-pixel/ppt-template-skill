@@ -80,7 +80,8 @@ def build_cover_slide(ctx: RenderContext) -> None:
                     line_spacing=1.45,
                 )
     dept_text = ctx.sub_org_name if ctx.sub_org_name else "部门或学院：XXX"
-    add_text(s, 0.85, 6.26, 6.2, 0.32, f"{sc.cover_meta_prefix}   /   {dept_text}   /   2026.12", font_size=11.5, color_hex=sk.text_primary)
+    meta_text = "   /   ".join(value for value in (sc.cover_meta_prefix, dept_text, ctx.report_date) if value)
+    add_text(s, 0.85, 6.26, 6.2, 0.32, meta_text, font_size=11.5, color_hex=sk.text_primary)
 
 
 def build_toc_slide(ctx: RenderContext) -> None:
@@ -183,7 +184,7 @@ def build_ending_slide(ctx: RenderContext) -> None:
         5.05,
         6.0,
         0.90,
-        f"{ctx.full_org_display}  |  {ctx.org_name_en}\n邮箱：contact@example.edu.cn   ·   网址：www.example.edu.cn",
+        f"{ctx.full_org_display}  |  {ctx.org_name_en}\n{'   ·   '.join(v for v in (ctx.contact_email, ctx.website) if v)}",
         font_size=12,
         color_hex=sk.text_muted,
         line_spacing=1.55,

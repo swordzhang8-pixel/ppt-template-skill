@@ -370,6 +370,9 @@ def _fill_ph(
     return False
 
 
+from photo_sources import source_identity, store_photo_sources
+
+
 class _UniquePhotoPool:
     """MD5 去重 + 全局不重复图片分配器：优先消费所有唯一图片，强制避免同页/相邻页撞图。"""
 
@@ -386,6 +389,7 @@ class _UniquePhotoPool:
         self._usage: Dict[Path, int] = {p: 0 for p in self.photos}
         self._last_used: Dict[Path, int] = {p: -999 for p in self.photos}
         self._step = 0
+        self.assignments = []
 
     @property
     def unique_count(self) -> int:
@@ -401,6 +405,7 @@ class _UniquePhotoPool:
         self._usage[chosen] += 1
         self._last_used[chosen] = self._step
         self._step += 1
+        self.assignments.append({"slot": f"cinematic_{self._step}", "sha256": source_identity(chosen)})
         return chosen
 
     def next_group(self, count: int, avoid: Optional[Set[Path]] = None) -> List[Optional[Path]]:
@@ -712,4 +717,5 @@ def build_cinematic_deck(
         )
 
     apply_deck_motion(prs, motion_cfg or {"enabled": True, "transition": "morph", "animate_elements": False})
+    store_photo_sources(prs, pool.assignments)
     prs.save(str(output_path))

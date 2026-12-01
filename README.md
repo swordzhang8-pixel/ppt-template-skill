@@ -223,3 +223,24 @@ This codebase is independently written and inspired by the design patterns of se
 - **Google Gemini** — AI Co-Author & Multimodal Reasoning
 - **Antigravity (Google DeepMind)** — Agentic AI Pair-Programming Assistant (Engine Implementation, OOXML Mastery & QA Automation)
 
+
+## Validation and reproducible operation
+
+Run both the existing pipeline and the regression suite:
+
+```bash
+python tests/test_pipeline.py
+python -m unittest discover -s tests -p "test_regressions.py" -v
+```
+
+Set `PPT_SKILL_TEST_ROOT` to an isolated directory to redirect the pipeline's test outputs.
+Regression tests use temporary directories and offline mocked search responses.
+
+- Candidate downloads remain unreviewed until `fetch_assets.py --select ...` is run. Caches match the original query and an explicit review flag.
+- Input paths in a JSON configuration resolve against its directory first, then the project directory for existing example configurations. Missing explicit input files raise errors. Relative output paths remain project-relative.
+- `assets.skip_logo_bg_removal: true` preserves all four brand asset types, including their alpha and original colors. This also applies to reference rebranding.
+- Optional `report_date`, `contact_email`, and `website` fields replace hardcoded demo metadata. Omitted fields stay empty.
+- Source photo identities are embedded in generated decks. Standard photo decks have eight visual slots; cinematic decks have sixteen. Insufficient photos can still generate a draft, but strict source uniqueness QA reports reuse.
+- Foreign template semantic layout indices can be `null` when unknown. Inspect the exported `master_index` and `layout_index` before adding content.
+- QA checks paragraphs/runs, grouped text, table cells, master decorations, animation targets and bounded XML structure rules. It does not perform complete ECMA-376 XSD validation or OCR of images. Photo-region contrast uses average pixels and cannot certify every glyph on a photograph.
+- Without LibreOffice and PyMuPDF, the overview is explicitly marked **APPROXIMATE GEOMETRY**. Final typography, logo details, photo suitability and animation playback require visual review in PowerPoint or a real renderer.

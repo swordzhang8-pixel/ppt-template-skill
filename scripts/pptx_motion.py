@@ -38,13 +38,14 @@ def _insert_after_clrmap(sld_el: etree._Element, node: etree._Element) -> None:
 
 def apply_slide_transition(slide: Any, kind: str = "fade", speed: str = "med") -> None:
     """为单张幻灯片注入原生 OOXML 翻页转场（morph / fade / push / none）。"""
-    if not kind or kind == "none":
-        return
     sld_el = slide._element
     # 移除旧转场节点
     for tag in (f"{{{NS_P}}}transition", f"{{{NS_MC}}}AlternateContent"):
         for old in sld_el.findall(tag):
             sld_el.remove(old)
+
+    if not kind or kind == "none":
+        return
 
     timing = sld_el.find(f"{{{NS_P}}}timing")
     ext_lst = sld_el.find(f"{{{NS_P}}}extLst")
@@ -180,7 +181,7 @@ def apply_deck_motion(prs: Any, motion_cfg: Dict[str, Any]) -> None:
     for idx, slide in enumerate(slides):
         if idx == 0:
             # 封面页用克制淡入
-            apply_slide_transition(slide, kind="fade", speed="med")
+            apply_slide_transition(slide, kind="none" if transition == "none" else "fade", speed="med")
         else:
             apply_slide_transition(slide, kind=transition, speed="med")
             if animate_elements and idx < len(slides) - 1:

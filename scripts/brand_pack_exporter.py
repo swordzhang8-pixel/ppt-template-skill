@@ -17,9 +17,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from pptx import Presentation
+from image_processor import prepare_brand_asset
+from pptx.enum.shapes import PP_PLACEHOLDER
 
 from layouts.primitives import FONT_MAIN
 from svg_to_pptx import build_svg_palette
+from photo_sources import read_photo_sources, store_photo_sources
 
 
 def _export_clean_master_pptx(src_pptx: Path, dst_pptx: Path) -> Path:
@@ -34,6 +37,10 @@ def _export_clean_master_pptx(src_pptx: Path, dst_pptx: Path) -> Path:
         r_id = sld_id.rId
         prs.part.drop_rel(r_id)
         xml_slides.remove(sld_id)
+    sources = read_photo_sources(prs)
+    if sources is not None:
+        retained_slots = {"cover", "section_1", "section_2", "section_3", "ending", "cinematic_1", "cinematic_2"}
+        store_photo_sources(prs, [entry for entry in sources if entry["slot"] in retained_slots])
     prs.save(str(dst_pptx))
     return dst_pptx
 
@@ -75,6 +82,17 @@ def export_brand_pack(
                 shutil.copy2(src_p, dst_p)
                 bundled_assets[key] = f"assets/{fname}"
 
+    if ctx is None:
+        for source_key, bundled_key in [
+            ("logo_path", "logo_clean"), ("secondary_logo_path", "secondary_logo_clean"),
+            ("wordmark_path", "wordmark_clean"), ("lockup_path", "lockup_clean"),
+        ]:
+            source = config.get("assets", {}).get(source_key)
+            if source:
+                dest = assets_out / f"{bundled_key}.png"
+                prepare_brand_asset(source, dest, config.get("assets", {}).get("skip_logo_bg_removal", False))
+                bundled_assets[bundled_key] = f"assets/{dest.name}"
+
     # 2. brand.json
     brand_data = {
         "schema_version": "2.2",
@@ -98,7 +116,7 @@ def export_brand_pack(
             "fallback_fonts": ["Microsoft YaHei", "PingFang SC", "Arial"],
         },
         "bundled_assets": bundled_assets,
-        "demo_pptx": pptx_path.name,
+        "demo_pptx": "../" + pptx_path.name,
         "clean_master_pptx": clean_master_path.name,
     }
     (target_dir / "brand.json").write_text(json.dumps(brand_data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -113,6 +131,14 @@ def export_brand_pack(
         if is_cinematic
         else {"left": 0.75, "top": 1.78, "width": 11.83, "height": 4.85}
     )
+
+    reference = config.get("reference_template", {})
+    if reference.get("path") and reference.get("mode", "rebrand_inplace") == "rebrand_inplace":
+        reference_prs = Presentation(str(clean_master_path))
+        width = reference_prs.slide_width / 914400
+        height = reference_prs.slide_height / 914400
+        content_safe_box = {"left": width * .06, "top": height * .24,
+                            "width": width * .88, "height": height * .64}
 
     style_data = {
         "style": style_name,
@@ -130,7 +156,7 @@ def export_brand_pack(
             "color_ratio": "60-30-10",
             "anti_chromostereopsis": True,
             "wcag_min_contrast": 4.5,
-            "zero_duplicate_imagery": True,
+            "zero_duplicate_imagery": "validate_source_manifest",
             "full_bleed_svg_must_use_blank_layout": True,
         },
         "motion": motion_cfg,
@@ -140,7 +166,10 @@ def export_brand_pack(
     # 4. layouts.json（含语义版式速查表 semantic_layout_map + 占位符精确坐标）
     prs = Presentation(str(clean_master_path))
     layouts_meta: List[Dict[str, Any]] = []
-    for idx, layout in enumerate(prs.slide_layouts):
+    for master_idx, idx, layout in [
+        (mi, li, layout) for mi, master in enumerate(prs.slide_masters)
+        for li, layout in enumerate(master.slide_layouts)
+    ]:
         phs = []
         for ph in layout.placeholders:
             phs.append(
@@ -153,18 +182,37 @@ def export_brand_pack(
                     "height_in": round(ph.height / 914400.0, 2),
                 }
             )
-        layouts_meta.append({"layout_index": idx, "name": layout.name, "placeholders": phs})
+        layouts_meta.append({"master_index": master_idx, "layout_index": idx, "name": layout.name, "placeholders": phs})
 
-    semantic_map = {
-        "cover": 0,
-        "content": 1,
-        "section": 2,
-        "two_col": 3,
-        "compare": 4,
-        "free": 5,
-        "caption_content": 7,
-        "blank": 6 if is_cinematic else 10,
+    # Preserve the simple first-master index API, but discover semantics from actual layouts.
+    semantic_map = {key: None for key in (
+        "cover", "content", "section", "two_col", "compare", "free", "caption_content", "blank"
+    )}
+    name_roles = {
+        "cover": ("01_封面页", "01_电影海报封面"),
+        "content": ("02_标准正文页", "02_电影标准正文页"),
+        "section": ("03_章节页_风景A", "03_电影沉浸章节页"),
+        "two_col": ("04_双栏正文页", "04_电影双栏正文页"),
+        "compare": ("05_对比正文页", "05_电影对比正文页"),
+        "free": ("06_自由图文正文页", "06_电影自由正文页"),
+        "caption_content": ("08_图文混排正文页", "08_电影图文混排页"),
+        "blank": ("11_纯净空白页", "07_电影纯色画布页"),
     }
+    for idx, layout in enumerate(prs.slide_layouts):
+        for role, names in name_roles.items():
+            if layout.name in names:
+                semantic_map[role] = idx
+        types = [ph.placeholder_format.type for ph in layout.placeholders]
+        utility_types = (PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER)
+        only_utilities = all(sh.is_placeholder and sh.placeholder_format.type in utility_types for sh in layout.shapes)
+        if only_utilities and semantic_map["blank"] is None:
+            semantic_map["blank"] = idx
+        if PP_PLACEHOLDER.CENTER_TITLE in types and semantic_map["cover"] is None:
+            semantic_map["cover"] = idx
+        if PP_PLACEHOLDER.TITLE in types and PP_PLACEHOLDER.OBJECT in types and semantic_map["content"] is None:
+            semantic_map["content"] = idx
+    if semantic_map["free"] is None:
+        semantic_map["free"] = semantic_map["blank"]
 
     layouts_data = {
         "slide_size_in": {
@@ -181,7 +229,7 @@ def export_brand_pack(
 
     # 5. AGENT_PROMPT.md（下游 Agent 零踩坑接入指南）
     layout_lines = "\n".join(
-        f"- Layout `{m['layout_index']}` (`{m['name']}`): placeholders={[p['idx'] for p in m['placeholders']]}"
+        f"- Master `{m['master_index']}`, layout `{m['layout_index']}` (`{m['name']}`): placeholders={[p['idx'] for p in m['placeholders']]}"
         for m in layouts_meta
     )
     svg_lines = "\n".join(f"- `{p.name}`" for p in svg_diagrams) if svg_diagrams else "- (none)"
@@ -191,7 +239,7 @@ This self-contained directory is an AI-ready **Brand / Style / Layout** specific
 
 ## 1. Always Start From `clean_master.pptx` (0-Slide Clean Master)
 - **DO NOT** append slides to `{pptx_path.name}` (which contains sample demo slides).
-- **ALWAYS** load `clean_master.pptx` — it has **0 slides** while preserving 100% of `theme1.xml`, all 11 native Slide Layouts, locked brand logos, background imagery, and 1–9 level placeholder styles.
+- **ALWAYS** load `clean_master.pptx` — it has **0 slides** while preserving 100% of `theme1.xml`, all native Slide Layouts, locked brand logos, background imagery, and 1–9 level placeholder styles.
 
 ## 2. Semantic Layout Map (`layouts.json`)
 - `cover`: Layout `{semantic_map['cover']}`
@@ -202,7 +250,8 @@ This self-contained directory is an AI-ready **Brand / Style / Layout** specific
 - `free` (header + footer locked, open canvas inside safe box): Layout `{semantic_map['free']}`
 - `blank` (pure canvas, NO header/footer): Layout `{semantic_map['blank']}`
 
-All available layouts:
+Null semantic indices mean unknown; inspect master_layouts and never index with null.
+All available layouts (master_index + layout_index):
 {layout_lines}
 
 ## 3. Content Safe Box & Full-Bleed SVG Rule (Prevent Overlap)

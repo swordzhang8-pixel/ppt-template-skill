@@ -3,7 +3,7 @@
   "title": "OrgPPT Theme Config",
   "description": "Agent Skill 与底层 Python 渲染引擎之间的唯一接口契约",
   "type": "object",
-  "required": ["org_name", "org_type", "style", "colors", "output_path"],
+  "required": ["org_name", "org_type", "output_path"],
   "properties": {
     "org_name": {
       "type": "string",
@@ -44,7 +44,7 @@
     },
     "style": {
       "type": "string",
-      "enum": ["academic", "tech_dark", "formal_gov", "eco_fresh", "cinematic", "formal", "modern"],
+      "enum": ["auto", "academic", "tech_dark", "formal_gov", "eco_fresh", "cinematic", "formal", "modern"],
       "default": "academic",
       "description": "5套并列视觉风格：academic(象牙白学术风) / tech_dark(深空暗黑风) / formal_gov(庄重政务红金风) / eco_fresh(自然清新风) / cinematic(电影级全出血画册风)"
     },
@@ -56,7 +56,7 @@
     },
     "colors": {
       "type": "object",
-      "required": ["primary", "secondary", "accent", "bg_light", "text_dark"],
+      "required": ["primary"],
       "properties": {
         "primary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
         "secondary": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
@@ -131,6 +131,9 @@
       "default": true,
       "description": "是否自动生成 4xN 全景缩略图总览墙 PNG 用于交付预览"
     },
+    "report_date": { "type": "string", "default": "" },
+    "contact_email": { "type": "string", "default": "" },
+    "website": { "type": "string", "default": "" },
     "output_path": {
       "type": "string",
       "description": "生成的 .pptx 模板输出路径"

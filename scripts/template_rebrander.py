@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import colorsys
+import copy
 import shutil
 import zipfile
 from collections import Counter
@@ -24,7 +25,8 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from color_engine import hex_to_rgb
-from image_processor import clean_and_trim_logo, crop_to_aspect, is_monochrome_logo, recolor_transparent_png
+from photo_sources import store_photo_sources, source_identity
+from image_processor import clean_and_trim_logo, crop_to_aspect, is_monochrome_logo, recolor_transparent_png, prepare_brand_asset
 from layouts.primitives import FONT_MAIN, add_picture_fit
 
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -129,6 +131,7 @@ def rebrand_reference_pptx(
     logo_path: Optional[Path] = None,
     landmark_paths: Optional[List[Path]] = None,
     tmp_dir: Optional[Path] = None,
+    skip_logo_bg_removal: bool = False,
 ) -> Dict[str, Any]:
     """
     对外部参考 .pptx 模板执行高保真机构换肤（rebrand_inplace）：
@@ -169,7 +172,7 @@ def rebrand_reference_pptx(
     with zipfile.ZipFile(ref_pptx, "r") as zin, zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
             data = zin.read(item.filename)
-            if item.filename == "ppt/theme/theme1.xml":
+            if item.filename.startswith("ppt/theme/theme") and item.filename.endswith(".xml"):
                 root = etree.fromstring(data)
                 clr_scheme = root.find(f".//{{{NS_A}}}clrScheme")
                 if clr_scheme is not None:
@@ -237,6 +240,7 @@ def rebrand_reference_pptx(
 
         # 4. 自动检测大型照片占位（面积 >= 18% 且非小图标）并按原框宽高比无缝替换为机构实景图
         if valid_photos:
+            photo_sources = []
             photo_idx = 0
             for s_i, slide in enumerate(prs.slides):
                 pics_to_replace = []
@@ -251,20 +255,13 @@ def rebrand_reference_pptx(
                 for old_pic in pics_to_replace:
                     src_p = valid_photos[photo_idx % len(valid_photos)]
                     photo_idx += 1
+                    photo_sources.append({"slot": f"rebrand_photo_{photo_idx}", "sha256": source_identity(src_p)})
                     l, t, w, h = old_pic.left, old_pic.top, old_pic.width, old_pic.height
-                    orig_rot = old_pic.rotation
-
-                    # 读取旧图的 r:embed 关系 ID 与翻转属性（flipH / flipV）
                     old_el = old_pic._element
                     old_rids = [
-                        v
-                        for blip in old_el.xpath(".//*[local-name()='blip']")
-                        for k, v in blip.attrib.items()
-                        if k.endswith("}embed")
+                        value for blip in old_el.xpath(".//*[local-name()='blip']")
+                        for key, value in blip.attrib.items() if key.endswith("}embed")
                     ]
-                    old_xfrm_list = old_el.xpath("./*[local-name()='spPr']/*[local-name()='xfrm']")
-                    flip_h = old_xfrm_list[0].get("flipH") if old_xfrm_list else None
-                    flip_v = old_xfrm_list[0].get("flipV") if old_xfrm_list else None
 
                     # 严格按原图框真实宽高比计算裁剪尺寸，避免竖图框（如 4:6）被单独 clamp 拉伸
                     aspect = max(0.1, float(w) / max(1.0, float(h)))
@@ -281,17 +278,13 @@ def rebrand_reference_pptx(
 
                     # 保持原层级、原旋转角度与原翻转状态
                     new_pic = slide.shapes.add_picture(str(cropped), l, t, width=w, height=h)
-                    new_pic.rotation = orig_rot
                     new_el = new_pic._element
-                    new_xfrm_list = new_el.xpath("./*[local-name()='spPr']/*[local-name()='xfrm']")
-                    if new_xfrm_list:
-                        if flip_h is not None:
-                            new_xfrm_list[0].set("flipH", flip_h)
-                        if flip_v is not None:
-                            new_xfrm_list[0].set("flipV", flip_v)
-
-                    old_el.addprevious(new_el)
-                    old_el.getparent().remove(old_el)
+                    # Keep the original shape, its ID, animation targets, links and effects.
+                    # Only replace the image fill. The new image was already cropped to the frame.
+                    old_fill = old_el.find("{http://schemas.openxmlformats.org/presentationml/2006/main}blipFill")
+                    new_fill = new_el.find("{http://schemas.openxmlformats.org/presentationml/2006/main}blipFill")
+                    old_el.replace(old_fill, new_fill)
+                    new_el.getparent().remove(new_el)
 
                     # 彻底断开孤立的旧图关系，确保原始照片不会残留在导出 .pptx 的 ppt/media/ 中
                     remaining_embeds = {
@@ -308,15 +301,30 @@ def rebrand_reference_pptx(
 
         # 5. 在封面页右上安全留白区注入去背且暗底自动镂空变白的机构校徽
         if logo_path and logo_path.exists() and len(prs.slides) > 0:
-            clean_logo = clean_and_trim_logo(logo_path, work_tmp / "_rebrand_logo_clean.png")
-            if is_dark and is_monochrome_logo(clean_logo):
+            clean_logo = prepare_brand_asset(logo_path, work_tmp / "_rebrand_logo_clean.png", skip_logo_bg_removal)
+            if is_dark and not skip_logo_bg_removal and is_monochrome_logo(clean_logo):
                 ready_logo = recolor_transparent_png(clean_logo, work_tmp / "_rebrand_logo_white.png", "#FFFFFF")
             else:
                 ready_logo = clean_logo
             s0 = prs.slides[0]
             sw_in = prs.slide_width / 914400.0
-            add_picture_fit(s0, ready_logo, sw_in - 1.45, 0.45, max_w=0.95, max_h=0.95)
+            for master in prs.slide_masters:
+                # Masters have no public add_picture API; attach a copied picture with its own relation.
+                _, rid = master.part.get_or_add_image_part(str(ready_logo))
+                add_picture_fit(s0, ready_logo, sw_in - 1.45, 0.45, max_w=0.95, max_h=0.95)
+                source_pic = s0.shapes[-1]._element
+                master_pic = copy.deepcopy(source_pic)
+                for blip in master_pic.xpath(".//*[local-name()='blip']"):
+                    blip.set("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed", rid)
+                cnv = master_pic.xpath(".//*[local-name()='cNvPr']")[0]
+                existing_ids = [int(v) for v in master._element.xpath(".//*[local-name()='cNvPr']/@id")]
+                cnv.set("id", str(max(existing_ids, default=0) + 1))
+                cnv.set("name", "BrandLogo")
+                master._element.spTree.insert_element_before(master_pic, "p:extLst")
+                source_pic.getparent().remove(source_pic)
 
+        if valid_photos:
+            store_photo_sources(prs, photo_sources)
         prs.save(str(output_path))
 
     return {

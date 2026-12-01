@@ -39,6 +39,6 @@
 
   <line x1="432" y1="418" x2="660" y2="418" stroke="{{accent}}" stroke-width="2"/>
   <rect x="660" y="384" width="490" height="68" rx="6" fill="{{panel}}" stroke="{{accent}}" stroke-width="1.4"/>
-  <text x="684" y="412" font-size="15" font-weight="bold" fill="{{accent}}" text-anchor="start" data-width="440">高价值标杆成果正式落地交付</text>
+  <text x="684" y="412" font-size="15" font-weight="bold" fill="{{accent_text}}" text-anchor="start" data-width="440">高价值标杆成果正式落地交付</text>
   <text x="684" y="436" font-size="12" fill="{{text_body}}" text-anchor="start" data-width="440">沉淀标准化方法论与可复用资产，驱动持续增长</text>
 </svg>

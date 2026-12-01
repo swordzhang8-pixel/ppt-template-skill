@@ -33,8 +33,9 @@ def _render_via_libreoffice(pptx_path: Path, tmp_dir: Path, thumb_size: Tuple[in
 
     pdf_out = tmp_dir / f"{pptx_path.stem}.pdf"
     subprocess.run(
-        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_dir), str(pptx_path)],
+        [soffice, "-env:UserInstallation=" + (tmp_dir.resolve() / ".lo-profile").as_uri(), "--headless", "--convert-to", "pdf", "--outdir", str(tmp_dir), str(pptx_path)],
         check=True,
+        timeout=60,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -132,9 +133,16 @@ def generate_thumbnail_wall(
 ) -> Path:
     """将 .pptx 全部幻灯片拼成一张 4×N 高清全景缩略图总览墙 PNG。"""
     target = out_path or pptx_path.with_name(f"{pptx_path.stem}_overview.png")
+    approximate = False
     with tempfile.TemporaryDirectory(prefix="thumb_wall_") as td:
-        thumbs = _render_via_libreoffice(pptx_path, Path(td), thumb_size)
+        try:
+            thumbs = _render_via_libreoffice(pptx_path, Path(td), thumb_size)
+        except (subprocess.SubprocessError, OSError) as exc:
+            print(f"[WARN] LibreOffice preview failed: {exc}")
+            thumbs = None
         if not thumbs:
+            approximate = True
+            print("[WARN] Approximate geometry overview; text, masters and animations require an Office/LibreOffice render.")
             thumbs = _render_via_pillow_fallback(pptx_path, thumb_size)
 
     n = len(thumbs)
@@ -151,7 +159,7 @@ def generate_thumbnail_wall(
     wall = Image.new("RGB", (wall_w, wall_h), (18, 22, 30))
     draw = ImageDraw.Draw(wall)
     draw.rectangle([0, 0, wall_w, header_h], fill=(12, 16, 24))
-    draw.text((pad, 18), f"TEMPLATE OVERVIEW  |  {pptx_path.name}  ({n} slides)", fill=(226, 232, 240))
+    draw.text((pad, 18), f"{'APPROXIMATE GEOMETRY' if approximate else 'RENDERED OVERVIEW'}  |  {pptx_path.name}  ({n} slides)", fill=(226, 232, 240))
 
     for idx, im in enumerate(thumbs):
         r, c = divmod(idx, cols)

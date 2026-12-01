@@ -259,9 +259,23 @@ def inspect_logo_integrity(raw_path: str | Path, processed_path: Optional[str | 
     if processed_path and Path(raw_path).exists() and Path(raw_path).resolve() != target_path.resolve():
         with Image.open(raw_path) as im_r:
             raw_rgba = im_r.convert("RGBA")
+            raw_bbox = raw_rgba.getbbox()
+            if raw_bbox:
+                raw_rgba = raw_rgba.crop(raw_bbox)
+            raw_rgba = raw_rgba.resize(rgba.size, Image.Resampling.LANCZOS)
             raw_data = list(raw_rgba.get_flattened_data() if hasattr(raw_rgba, "get_flattened_data") else raw_rgba.getdata())
-        raw_ink = sum(1 for r, g, b, a in raw_data if a > 30 and (0.299 * r + 0.587 * g + 0.114 * b) < 235)
-        proc_ink = sum(1 for r, g, b, a in data if a > 30 and (0.299 * r + 0.587 * g + 0.114 * b) < 235)
+        def normalized_ink(image):
+            from PIL import ImageChops
+            alpha = image.getchannel("A").point(lambda value: 255 if value > 30 else 0)
+            ink = image.convert("L").point(lambda value: 255 if value < 235 else 0)
+            mask = ImageChops.multiply(alpha, ink)
+            bbox = mask.getbbox()
+            if bbox is None:
+                return 0
+            mask = mask.crop(bbox).resize((256, 256), Image.Resampling.LANCZOS)
+            return sum(mask.get_flattened_data() if hasattr(mask, "get_flattened_data") else mask.getdata()) / 255
+        raw_ink = normalized_ink(raw_rgba)
+        proc_ink = normalized_ink(rgba)
         if raw_ink > 50:
             ratio = proc_ink / raw_ink
             if ratio < 0.35:
@@ -757,3 +771,15 @@ def generate_synthetic_demo_assets(out_dir: str | Path, primary_hex: str, accent
     bg_img.save(bg_path, quality=94)
 
     return logo_path, bg_path
+
+
+def prepare_brand_asset(src_path: str | Path, output_path: str | Path,
+                        skip_bg_removal: bool = False, max_size: int = 1200) -> Path:
+    """Preserve transparent originals and optionally remove an opaque background."""
+    if skip_bg_removal:
+        result = prepare_logo_preserve_original(src_path, output_path)
+    else:
+        result = clean_and_trim_logo(src_path, output_path, max_size=max_size)
+    for warning in inspect_logo_integrity(src_path, result):
+        print(f"[WARN][LogoIntegrity] {warning}")
+    return result

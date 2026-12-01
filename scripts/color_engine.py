@@ -122,7 +122,7 @@ def extract_logo_primary_color(logo_path: str | Path) -> Optional[str]:
     img.thumbnail((160, 160), Image.Resampling.LANCZOS)
 
     quantized_counts: Counter[Tuple[int, int, int]] = Counter()
-    for r, g, b, a in img.getdata():
+    for r, g, b, a in (img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata()):
         if a < 128:
             continue
         # 粗量化到 16 阶，减少抗锯齿噪点干扰
@@ -220,7 +220,7 @@ def derive_palette(primary_hex: str, source: str = "industry_rule") -> Dict[str,
         accent = _hls_to_hex(ah, acc_l, acc_s)
 
     return {
-        "primary": primary,
+        "primary": primary_hex.upper() if source == "vi_official" else primary,
         "secondary": secondary,
         "accent": accent,
         "bg_light": bg_light,
@@ -237,18 +237,18 @@ def resolve_colors(
 ) -> Dict[str, str]:
     """
     四级优先级自动决策配色：
-    1. 汇报主题语义色彩 (topic_semantic，如明确汇报某种植物/花卉/海洋/医疗主题时优先贴合汇报对象)
-    2. 官方 VI 标准色 (vi_official)
+    1. 官方 VI 标准色 (vi_official)
+    2. 汇报主题语义色彩 (topic_semantic)
     3. 校徽主色提取 (logo_extracted)
     4. 机构性质映射 (industry_rule)
     """
+    if official_vi_hex:
+        return derive_palette(official_vi_hex, source="vi_official")
+
     if topic:
         topic_hex, _ = resolve_topic_color(topic)
         if topic_hex:
             return derive_palette(topic_hex, source="topic_semantic")
-
-    if official_vi_hex:
-        return derive_palette(official_vi_hex, source="vi_official")
 
     if logo_path:
         extracted = extract_logo_primary_color(logo_path)

@@ -38,6 +38,9 @@ class RenderContext:
     topic: str = ""
     sub_org_name: str = ""
     motto: str = ""
+    report_date: str = ""
+    contact_email: str = ""
+    website: str = ""
     clean_logo: Optional[Path] = None
     clean_secondary_logo: Optional[Path] = None
     clean_wordmark: Optional[Path] = None
@@ -182,13 +185,13 @@ def add_brand_header(
             cursor_x += wm_w
         else:
             if compact:
-                add_text(slide, cursor_x, top + height * 0.15, 3.2, height * 0.7, ctx.full_org_display, font_size=10, color_hex=TEXT_MUTED, bold=True)
+                add_text(slide, cursor_x, top + height * 0.15, 3.2, height * 0.7, ctx.full_org_display, font_size=10, color_hex=ctx.active_skin.text_muted, bold=True)
                 cursor_x += 2.6
             else:
                 if ctx.clean_logo and ctx.clean_logo.exists():
                     add_hairline(slide, cursor_x - 0.10, top + height * 0.14, 0.015, height * 0.72, LINE_MUTED)
-                add_text(slide, cursor_x, top + height * 0.10, 3.8, 0.38, ctx.full_org_display, font_size=17, color_hex=ctx.colors["primary"], bold=True)
-                add_text(slide, cursor_x, top + height * 0.56, 3.8, 0.26, ctx.org_name_en, font_size=9, color_hex=TEXT_MUTED)
+                add_text(slide, cursor_x, top + height * 0.10, 3.8, 0.38, ctx.full_org_display, font_size=17, color_hex=ctx.active_skin.highlight_primary, bold=True)
+                add_text(slide, cursor_x, top + height * 0.56, 3.8, 0.26, ctx.org_name_en, font_size=9, color_hex=ctx.active_skin.text_muted)
                 cursor_x += 3.6
 
     # 右侧自动衔接联名第二 Logo（院徽 / 实验室 / 合作单位）

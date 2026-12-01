@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import sys
+import os
 import zipfile
 from pathlib import Path
 
@@ -65,8 +66,9 @@ def _verify_pptx(pptx_path: Path, expected_primary_hex: str, expected_slides: in
 
 
 def run_tests() -> None:
-    work_dir = PROJECT_ROOT / "workspace" / "test_run"
-    output_dir = PROJECT_ROOT / "output"
+    test_root = Path(os.environ.get("PPT_SKILL_TEST_ROOT", str(PROJECT_ROOT)))
+    work_dir = test_root / "workspace" / "test_run"
+    output_dir = test_root / "output"
     work_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 

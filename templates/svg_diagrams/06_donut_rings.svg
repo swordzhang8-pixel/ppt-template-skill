@@ -6,7 +6,7 @@
   <rect x="24" y="36" width="270" height="428" rx="10" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
   <circle cx="159" cy="170" r="82" fill="{{primary}}"/>
   <circle cx="159" cy="170" r="58" fill="{{panel}}"/>
-  <text x="159" y="178" font-size="28" font-weight="bold" fill="{{primary}}" text-anchor="middle" data-width="105">96.8%</text>
+  <text x="159" y="178" font-size="28" font-weight="bold" fill="{{primary_text}}" text-anchor="middle" data-width="105">96.8%</text>
   <text x="159" y="304" font-size="16" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="230">核心指标达标率</text>
   <text x="159" y="344" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">在多组独立验证集上</text>
   <text x="159" y="368" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">显著超越预设基准线</text>
@@ -14,7 +14,7 @@
   <rect x="318" y="36" width="270" height="428" rx="10" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
   <circle cx="453" cy="170" r="82" fill="{{secondary}}"/>
   <circle cx="453" cy="170" r="58" fill="{{panel}}"/>
-  <text x="453" y="178" font-size="28" font-weight="bold" fill="{{secondary}}" text-anchor="middle" data-width="105">3.2x</text>
+  <text x="453" y="178" font-size="28" font-weight="bold" fill="{{secondary_text}}" text-anchor="middle" data-width="105">3.2x</text>
   <text x="453" y="304" font-size="16" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="230">全流程效率提升</text>
   <text x="453" y="344" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">自动化引擎替代手工环节</text>
   <text x="453" y="368" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">交付周期大幅压缩</text>
@@ -22,7 +22,7 @@
   <rect x="612" y="36" width="270" height="428" rx="10" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
   <circle cx="747" cy="170" r="82" fill="{{primary}}" fill-opacity="0.82"/>
   <circle cx="747" cy="170" r="58" fill="{{panel}}"/>
-  <text x="747" y="178" font-size="28" font-weight="bold" fill="{{primary}}" text-anchor="middle" data-width="105">85%</text>
+  <text x="747" y="178" font-size="28" font-weight="bold" fill="{{primary_text}}" text-anchor="middle" data-width="105">85%</text>
   <text x="747" y="304" font-size="16" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="230">组件标准化复用</text>
   <text x="747" y="344" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">沉淀跨场景通用模块</text>
   <text x="747" y="368" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">大幅降低维护边际成本</text>
@@ -30,7 +30,7 @@
   <rect x="906" y="36" width="270" height="428" rx="10" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
   <circle cx="1041" cy="170" r="82" fill="{{accent}}"/>
   <circle cx="1041" cy="170" r="58" fill="{{panel}}"/>
-  <text x="1041" y="178" font-size="28" font-weight="bold" fill="{{accent}}" text-anchor="middle" data-width="105">100%</text>
+  <text x="1041" y="178" font-size="28" font-weight="bold" fill="{{accent_text}}" text-anchor="middle" data-width="105">100%</text>
   <text x="1041" y="304" font-size="16" font-weight="bold" fill="{{text_primary}}" text-anchor="middle" data-width="230">自动化质检通过</text>
   <text x="1041" y="344" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">对比度、碰撞与规范检查</text>
   <text x="1041" y="368" font-size="12" fill="{{text_muted}}" text-anchor="middle" data-width="225">全链路零缺陷交付</text>

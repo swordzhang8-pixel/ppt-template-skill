@@ -100,7 +100,11 @@ def _http_get(url: str, timeout: float = 8.0) -> Tuple[Optional[bytes], Optional
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:
                 return None, f"http_{resp.status}"
-            return resp.read(), None
+            max_bytes = 30 * 1024 * 1024
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                return None, "response_too_large"
+            return data, None
     except Exception as exc:
         return None, type(exc).__name__
 
@@ -279,7 +283,8 @@ def fetch_candidates(
         try:
             cached = json.loads(manifest_path.read_text(encoding="utf-8"))
             selected = [Path(p) for p in cached.get("selected", []) if Path(p).exists()]
-            if len(selected) >= min(4, count):
+            if (cached.get("query") == query and cached.get("reviewed") is True
+                    and len(selected) >= min(4, count)):
                 print(f"[CACHE HIT] 命中本地已审核资产缓存（{len(selected)} 张），0 网络请求直接复用：{manifest_path}")
                 return cached
         except Exception:
@@ -371,7 +376,8 @@ def fetch_candidates(
         "diagnostics": diag,
         "candidates": saved_meta,
         "contact_sheet": str(contact_sheet.resolve()) if contact_sheet else None,
-        "selected": [m["path"] for m in saved_meta],
+        "selected": [],
+        "reviewed": False,
     }
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -398,7 +404,10 @@ def apply_selection(out_dir: Path, select_ids: List[int]) -> Path:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     id_map = {item["id"]: item["path"] for item in manifest.get("candidates", [])}
     chosen = [id_map[i] for i in select_ids if i in id_map and Path(id_map[i]).exists()]
-    manifest["selected"] = chosen
+    if len(chosen) != len(set(select_ids)):
+        raise ValueError("Selection contains unknown IDs or missing files")
+    manifest["selected"] = list(dict.fromkeys(chosen))
+    manifest["reviewed"] = True
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[OK] 已固化 {len(chosen)} 张精选素材到缓存清单：{manifest_path}")
     return manifest_path

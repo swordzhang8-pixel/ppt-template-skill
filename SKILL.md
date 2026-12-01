@@ -73,7 +73,7 @@ description: >-
      * 或直接调用 `image-generator` 按当前主题色 / `cinematic_tone` 与机构学科灵魂生成 **2–4 张无文字、无水印、色调 100% 统一** 的氛围摄影大片补位。
 4. **品牌徽章与素材质量底线**：
    - 校徽（`logo_path`）与官方书法校名（`wordmark_path` / `lockup_path`）：引擎自动泛洪去背紧致裁剪，并按皮肤自适应变色（暗黑风纯白、亮色风和谐保留原色或防撞色重染）。
-   - **宁缺毋滥（主体精准 + 色调统一不可妥协）**：标准 23 页模式准备 **4–6 张**精品不重复实景图即可（封面、章节 A/B/C、封底各 1 张不重复，内页由 SVG 矢量图示撑起高级感）；电影画册风（`cinematic`）优先准备 **8–16 张**（或 4–6 张地标照 + 2–4 张同色调氛围图），单页三联画/双图画廊严禁同页重复。
+   - **宁缺毋滥（主体精准 + 色调统一不可妥协）**：标准 23 页模式准备 **8 张**精品不重复实景图（封面、章节 A/B/C、封底各 1 张不重复，内页由 SVG 矢量图示撑起高级感）；电影画册风（`cinematic`）优先准备 **8–16 张**（或 4–6 张地标照 + 2–4 张同色调氛围图），单页三联画/双图画廊严禁同页重复。
 
 ## Step 3: 色彩决策与配置文件生成
 
@@ -108,9 +108,20 @@ python scripts/qa_checker.py --pptx <output_path> --require-unique-bg
 3. **自适应模式母版完整性检测**（自动识别 `standard` / `cinematic` / `rebrand` 模式）；
 4. **建筑实景背景存在性 + 多图 MD5 防撞图检测**（`--require-unique-bg` / `--require-bg-photo` 会拦截无建筑背景的纯色空壳与重复背景图）；
 5. **元素碰撞 / 文本框重叠检测（Collision Gate）**；
-6. **OpenXML XSD 完整性检测**（校验 `<a:lstStyle>` 递增顺序与整数 `sz`）；
+6. **OpenXML 局部结构检测**（校验 `<a:lstStyle>` 递增顺序与整数 `sz`）；
 7. **校徽/标志视觉健康检测（LogoHealth）**：自动拦截疑似透明转黑底发黑损坏与四角残留白底矩形。
 
 > **重要边界声明**：`qa_checker.py` 的 `[PASS]` **仅代表自动技术门禁通过，不能替代人工/多模态视觉终检**！交付前仍需核验标志细字与英文是否残缺、镂空/内部背景是否干净、建筑主体构图是否美观（可通过 `preview_render.py` 或 PowerPoint 打开复核）。
 
 （可选增强）若系统已安装 LibreOffice，还可运行 `python scripts/preview_render.py --pptx <output_path> --out ./workspace/<org_slug>/preview` 导出每页 PNG 做最终多模态人工复核。
+
+## Updated validation contract
+
+- Preserve transparent logo source files as PNG. Never convert a logo/wordmark/lockup to JPEG.
+- `assets.skip_logo_bg_removal=true` preserves original alpha and colors for primary/secondary logos, wordmarks and lockups, including rebrand mode.
+- Downloaded images are candidates. Only `--select` marks them reviewed. Reuse a cache only for its matching institution/query.
+- Plan eight unique source photos for standard photo templates and sixteen for cinematic photo templates. A strict QA failure for insufficient unique sources requires more assets or an explicitly agreed reduced-photo draft.
+- Supply `report_date`, `contact_email` and `website` only when known. Do not invent contact details.
+- Inspect `semantic_layout_map` for null entries on foreign templates. Use each layout's master index and local layout index.
+- Technical QA cannot replace visual review. A geometry-only overview is not proof of logo integrity or rendered text quality. Review a real render or PowerPoint output before claiming visual acceptance.
+- The XML gate performs bounded structural checks. It does not certify complete ECMA-376 schema compliance.

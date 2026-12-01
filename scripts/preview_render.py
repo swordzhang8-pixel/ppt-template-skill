@@ -20,8 +20,9 @@ def render_pptx_to_pngs(pptx_path: Path, out_dir: Path, dpi: int = 150) -> list[
 
     out_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
-        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx_path)],
+        [soffice, "-env:UserInstallation=" + (out_dir.resolve() / ".lo-profile").as_uri(), "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx_path)],
         check=True,
+        timeout=60,
     )
     pdf_path = out_dir / f"{pptx_path.stem}.pdf"
 

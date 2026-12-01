@@ -20,7 +20,7 @@
   <text x="58" y="262" font-size="13" fill="{{text_body}}" data-width="305">•  建立自动化质检与基线评测体系</text>
   <text x="58" y="306" font-size="13" fill="{{text_body}}" data-width="305">•  跑通首批 3 个高价值示范场景闭环</text>
   <rect x="58" y="384" width="304" height="56" rx="6" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
-  <text x="210" y="418" font-size="13" font-weight="bold" fill="{{primary}}" text-anchor="middle" data-width="280">关键里程碑：1.0 体系正式上线</text>
+  <text x="210" y="418" font-size="13" font-weight="bold" fill="{{primary_text}}" text-anchor="middle" data-width="280">关键里程碑：1.0 体系正式上线</text>
 
   <rect x="420" y="132" width="360" height="336" rx="8" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
   <rect x="420" y="132" width="360" height="6" rx="2" fill="{{secondary}}"/>
@@ -29,7 +29,7 @@
   <text x="448" y="262" font-size="13" fill="{{text_body}}" data-width="305">•  跨部门 / 跨课题组标准化协同推广</text>
   <text x="448" y="306" font-size="13" fill="{{text_body}}" data-width="305">•  沉淀高水平代表作与核心知识产权矩阵</text>
   <rect x="448" y="384" width="304" height="56" rx="6" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
-  <text x="600" y="418" font-size="13" font-weight="bold" fill="{{secondary}}" text-anchor="middle" data-width="280">关键里程碑：核心指标提升 30%+</text>
+  <text x="600" y="418" font-size="13" font-weight="bold" fill="{{secondary_text}}" text-anchor="middle" data-width="280">关键里程碑：核心指标提升 30%+</text>
 
   <rect x="810" y="132" width="360" height="336" rx="8" fill="{{panel}}" stroke="{{line}}" stroke-width="1.2"/>
   <rect x="810" y="132" width="360" height="6" rx="2" fill="{{accent}}"/>
@@ -38,5 +38,5 @@
   <text x="838" y="262" font-size="13" fill="{{text_body}}" data-width="305">•  打造人机协同的高效创新范式标杆</text>
   <text x="838" y="306" font-size="13" fill="{{text_body}}" data-width="305">•  持续输出具有广泛社会与学术影响力成果</text>
   <rect x="838" y="384" width="304" height="56" rx="6" fill="{{panel_alt}}" stroke="{{line}}" stroke-width="1"/>
-  <text x="990" y="418" font-size="13" font-weight="bold" fill="{{accent}}" text-anchor="middle" data-width="280">关键里程碑：形成持续领先壁垒</text>
+  <text x="990" y="418" font-size="13" font-weight="bold" fill="{{accent_text}}" text-anchor="middle" data-width="280">关键里程碑：形成持续领先壁垒</text>
 </svg>

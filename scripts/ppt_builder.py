@@ -32,18 +32,18 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from brand_pack_exporter import export_brand_pack
+from photo_sources import store_photo_sources, source_identity
 from color_engine import are_hues_harmonious, derive_palette, extract_logo_primary_color, resolve_colors, resolve_topic_color
 from image_processor import (
     add_subtle_darkmode_backing,
     clean_and_trim_logo,
     crop_to_aspect,
     generate_motif_overlay,
-    inspect_logo_integrity,
     is_monochrome_logo,
     make_editorial_cover_bg,
     make_logo_watermark,
     make_section_bg,
-    prepare_logo_preserve_original,
+    prepare_brand_asset,
     recolor_transparent_png,
 )
 from layouts.cinematic_deck import build_cinematic_deck
@@ -101,6 +101,20 @@ def load_config(config_path: Path) -> Dict[str, Any]:
     except ImportError:
         print("[WARN] jsonschema 未安装，跳过 Schema 校验。")
 
+    def resolve_input(value):
+        if not value or Path(value).is_absolute():
+            return value
+        local = config_path.resolve().parent / value
+        return str(local if local.exists() else PROJECT_ROOT / value)
+
+    assets = config.get("assets") or {}
+    for key, value in list(assets.items()):
+        if key.endswith("_path"):
+            assets[key] = resolve_input(value)
+        elif key == "landmark_paths":
+            assets[key] = [resolve_input(item) for item in value]
+    if config.get("reference_template"):
+        config["reference_template"]["path"] = resolve_input(config["reference_template"].get("path"))
     return config
 
 
@@ -228,6 +242,12 @@ def build_template(config: Dict[str, Any]) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     assets = config.get("assets", {}) or {}
+    for key, value in assets.items():
+        if key.endswith("_path") and value and not Path(value).is_file():
+            raise FileNotFoundError(f"Missing asset {key}: {value}")
+    for value in assets.get("landmark_paths", []):
+        if not Path(value).is_file():
+            raise FileNotFoundError(f"Missing landmark image: {value}")
     logo_raw = assets.get("logo_path")
     secondary_logo_raw = assets.get("secondary_logo_path")
     wordmark_raw = assets.get("wordmark_path")
@@ -239,10 +259,14 @@ def build_template(config: Dict[str, Any]) -> Path:
 
     # 汇总所有可用地标风景照（去重保序），用于封面/多章节/画廊/封底的不重复轮换
     pool: list[Path] = []
+    seen_sources = set()
+    photo_sources = []
     for p in [cover_bg_raw, section_bg_raw, ending_bg_raw, *landmark_raws]:
         if p and Path(p).exists():
             resolved = Path(p).resolve()
-            if resolved not in pool:
+            identity = source_identity(resolved)
+            if identity not in seen_sources:
+                seen_sources.add(identity)
                 pool.append(resolved)
 
     topic = config.get("topic", "")
@@ -276,6 +300,7 @@ def build_template(config: Dict[str, Any]) -> Path:
                     logo_path=Path(logo_raw) if (logo_raw and Path(logo_raw).exists()) else None,
                     landmark_paths=pool,
                     tmp_dir=Path(rtmp),
+                    skip_logo_bg_removal=bool(assets.get("skip_logo_bg_removal", False)),
                 )
             ref_skin = get_skin("tech_dark" if info["is_dark_reference"] else "academic", colors)
             print(
@@ -306,6 +331,8 @@ def build_template(config: Dict[str, Any]) -> Path:
         skin = get_skin("academic" if cinematic_tone == "ivory" else "tech_dark", colors)
     else:
         skin = get_skin(style, colors)
+
+    config = {**config, "style": style}
 
     # 灵魂符号底纹自动决策（auto -> 挖掘机构/学院文化意象：花卉/航天星轨/DNA双螺旋/海洋水波/科技点阵/中式回纹）
     motif_cfg = config.get("motif", "auto")
@@ -364,12 +391,7 @@ def build_template(config: Dict[str, Any]) -> Path:
 
         skip_logo_bg = bool(assets.get("skip_logo_bg_removal", False))
         if logo_raw and Path(logo_raw).exists():
-            if skip_logo_bg:
-                raw_clean_logo = prepare_logo_preserve_original(logo_raw, tmp_path / "logo_clean.png")
-            else:
-                raw_clean_logo = clean_and_trim_logo(logo_raw, tmp_path / "logo_clean.png")
-            for w_msg in inspect_logo_integrity(logo_raw, raw_clean_logo):
-                print(f"[WARN][LogoIntegrity] {w_msg}")
+            raw_clean_logo = prepare_brand_asset(logo_raw, tmp_path / "logo_clean.png", skip_logo_bg)
             watermark_logo = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm.png", colors["primary"], alpha_ratio=0.055)
             watermark_white = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm_white.png", "#FFFFFF", alpha_ratio=0.07)
 
@@ -377,7 +399,9 @@ def build_template(config: Dict[str, Any]) -> Path:
             if not skin.is_dark and logo_orig_hex and are_hues_harmonious(logo_orig_hex, colors["primary"]):
                 keep_original_brand_color = True
 
-            if skin.is_dark:
+            if skip_logo_bg:
+                clean_logo = raw_clean_logo
+            elif skin.is_dark:
                 if is_monochrome_logo(raw_clean_logo):
                     clean_logo = recolor_transparent_png(raw_clean_logo, tmp_path / "logo_themed.png", "#FFFFFF")
                 else:
@@ -390,8 +414,10 @@ def build_template(config: Dict[str, Any]) -> Path:
                 clean_logo = raw_clean_logo
 
         if secondary_logo_raw and Path(secondary_logo_raw).exists():
-            raw_sec_logo = clean_and_trim_logo(secondary_logo_raw, tmp_path / "secondary_logo_clean.png")
-            if skin.is_dark:
+            raw_sec_logo = prepare_brand_asset(secondary_logo_raw, tmp_path / "secondary_logo_clean.png", skip_logo_bg)
+            if skip_logo_bg:
+                clean_secondary_logo = raw_sec_logo
+            elif skin.is_dark:
                 if is_monochrome_logo(raw_sec_logo):
                     clean_secondary_logo = recolor_transparent_png(raw_sec_logo, tmp_path / "sec_logo_themed.png", "#FFFFFF")
                 else:
@@ -402,8 +428,10 @@ def build_template(config: Dict[str, Any]) -> Path:
                 clean_secondary_logo = raw_sec_logo
 
         if wordmark_raw and Path(wordmark_raw).exists():
-            raw_wm = clean_and_trim_logo(wordmark_raw, tmp_path / "wordmark_clean.png", max_size=900)
-            if skin.is_dark:
+            raw_wm = prepare_brand_asset(wordmark_raw, tmp_path / "wordmark_clean.png", skip_logo_bg, max_size=900)
+            if skip_logo_bg:
+                clean_wordmark = raw_wm
+            elif skin.is_dark:
                 clean_wordmark = recolor_transparent_png(raw_wm, tmp_path / "wordmark_themed.png", "#FFFFFF")
             elif keep_original_brand_color:
                 clean_wordmark = raw_wm
@@ -411,8 +439,10 @@ def build_template(config: Dict[str, Any]) -> Path:
                 clean_wordmark = recolor_transparent_png(raw_wm, tmp_path / "wordmark_themed.png", brand_target_hex)
 
         if lockup_raw and Path(lockup_raw).exists():
-            raw_lu = clean_and_trim_logo(lockup_raw, tmp_path / "lockup_clean.png", max_size=1200)
-            if skin.is_dark and is_monochrome_logo(raw_lu):
+            raw_lu = prepare_brand_asset(lockup_raw, tmp_path / "lockup_clean.png", skip_logo_bg)
+            if skip_logo_bg:
+                clean_lockup = raw_lu
+            elif skin.is_dark and is_monochrome_logo(raw_lu):
                 clean_lockup = recolor_transparent_png(raw_lu, tmp_path / "lockup_themed.png", "#FFFFFF")
             elif not keep_original_brand_color and is_monochrome_logo(raw_lu):
                 clean_lockup = recolor_transparent_png(raw_lu, tmp_path / "lockup_themed.png", brand_target_hex)
@@ -440,6 +470,7 @@ def build_template(config: Dict[str, Any]) -> Path:
 
             sec_pool = remaining if remaining else ([p for p in pool if p != cover_src] or pool)
 
+            photo_sources.append({"slot": "cover", "sha256": source_identity(cover_src)})
             cover_bg_ready = make_editorial_cover_bg(
                 cover_src, tmp_path / "cover_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark
             )
@@ -449,9 +480,11 @@ def build_template(config: Dict[str, Any]) -> Path:
                     sec_candidates_3.append(p)
             for idx in range(3):
                 src = sec_candidates_3[idx % len(sec_candidates_3)]
+                photo_sources.append({"slot": f"section_{idx+1}", "sha256": source_identity(src)})
                 sec_out = make_section_bg(src, tmp_path / f"section_{idx+1}.jpg", primary_hex=colors["primary"])
                 section_bgs_ready.append(sec_out)
 
+            photo_sources.append({"slot": "ending", "sha256": source_identity(end_src)})
             ending_bg_ready = make_editorial_cover_bg(
                 end_src, tmp_path / "ending_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark
             )
@@ -459,7 +492,10 @@ def build_template(config: Dict[str, Any]) -> Path:
             if len(pool) >= 2:
                 gallery_sizes = [(1256, 510), (604, 330), (604, 330)]
                 for g_idx, g_size in enumerate(gallery_sizes):
-                    src = pool[g_idx % len(pool)]
+                    used = {item["sha256"] for item in photo_sources}
+                    available = [p for p in pool if source_identity(p) not in used]
+                    src = available[0] if available else pool[g_idx % len(pool)]
+                    photo_sources.append({"slot": f"gallery_{g_idx+1}", "sha256": source_identity(src)})
                     g_img = crop_to_aspect(src, target_size=g_size)
                     g_out = tmp_path / f"gallery_{g_idx+1}.jpg"
                     g_img.save(g_out, quality=92)
@@ -485,6 +521,9 @@ def build_template(config: Dict[str, Any]) -> Path:
                 topic=topic,
                 sub_org_name=config.get("sub_org_name", ""),
                 motto=config.get("motto", ""),
+                report_date=config.get("report_date", ""),
+                contact_email=config.get("contact_email", ""),
+                website=config.get("website", ""),
                 clean_logo=clean_logo,
                 clean_secondary_logo=clean_secondary_logo,
                 clean_wordmark=clean_wordmark,
@@ -497,6 +536,7 @@ def build_template(config: Dict[str, Any]) -> Path:
                 ending_bg=ending_bg_ready,
                 gallery_photos=gallery_photos_ready,
             )
+            store_photo_sources(ctx.prs, photo_sources)
             motion_cfg = config.get("motion", {"enabled": True, "transition": "morph", "animate_elements": False})
             include_svg = bool(config.get("include_svg_diagrams", True))
             if style == "cinematic":
