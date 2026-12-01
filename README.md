@@ -184,3 +184,12 @@ This codebase is independently written and inspired by the design patterns of se
 - [op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill) — Brand-color luminance & chroma convergence
 - [topbat/ai-ppt-generator](https://github.com/topbat/ai-ppt-generator) — Header/footer safe-zone layout discipline
 - [scanny/python-pptx](https://github.com/scanny/python-pptx) — Core Python PowerPoint library
+
+---
+
+## Contributors
+
+- **[@swordzhang8-pixel](https://github.com/swordzhang8-pixel)** — Creator, Architecture & Visual Design Direction
+- **Google Gemini** — AI Co-Author & Multimodal Reasoning
+- **Antigravity (Google DeepMind)** — Agentic AI Pair-Programming Assistant (Engine Implementation, OOXML Mastery & QA Automation)
+
