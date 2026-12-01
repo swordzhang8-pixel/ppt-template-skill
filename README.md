@@ -6,6 +6,28 @@
 
 ---
 
+## 视觉效果展示（原创虚拟名校「星辰大学 · Starlight University」全风格实测）
+
+> 仓库内置完整的原创零版权示例素材 [examples/starlight_university/](./examples/starlight_university/)（含原创学院派圆形校徽 + 6 张校园建筑实景图 + 可直接运行的 JSON 配置），一键复现以下全部 5 大风格：
+
+### 1. 象牙白学术咨询风（`style: "academic"` · 23 页含 6 套原生可编辑 SVG 图示）
+![Starlight Academic Showcase](docs/showcase_academic.png)
+
+### 2. 电影级全出血画册风（`style: "cinematic"` · 14 页 + 原生电影正文母版）
+> 支持 6 套通用色彩基调（`auto` / `obsidian` / `navy` / `forest` / `crimson` / `ivory`），在 PowerPoint 中按 `Ctrl+M` 自动生成对应主题的标准正文页。
+
+| 深海藏青基调（`cinematic_tone: "navy"`） | 宣纸亮白基调（`cinematic_tone: "ivory"`） |
+| :---: | :---: |
+| ![Cinematic Navy](docs/showcase_cinematic_navy.png) | ![Cinematic Ivory](docs/showcase_cinematic_ivory.png) |
+
+### 3. 更多内置并列风格一键切换（深空暗黑 / 庄重政务红金 / 自然清新）
+
+| 深空暗黑发布会风（`tech_dark` · 23 页） | 庄重政务红金风（`formal_gov` · 23 页） | 自然清新画册风（`eco_fresh` · 23 页） |
+| :---: | :---: | :---: |
+| ![Tech Dark](docs/showcase_tech_dark.png) | ![Formal Gov](docs/showcase_formal_gov.png) | ![Eco Fresh](docs/showcase_eco_fresh.png) |
+
+---
+
 ## 核心特性（v2.1）
 
 1. **5 大并列视觉风格 + 6 套电影色彩基调**
@@ -129,8 +151,9 @@ python scripts/qa_checker.py --pptx output/starlight_university_template.pptx
 # 5. （可选）使用国内免 VPN 批量采图并生成 1 张联系表
 python scripts/fetch_assets.py --query "现代大学图书馆 校园建筑 风景" --out workspace/demo/photos --count 8
 
-# 6. 基于自定义 JSON 配置生成模板
-python scripts/ppt_builder.py --config tests/mock_data/starlight_univ.json
+# 6. 一键复现仓库内置「星辰大学」完整示例（学术 23 页 / 电影藏青 14 页）
+python scripts/ppt_builder.py --config examples/starlight_university/config_academic.json
+python scripts/ppt_builder.py --config examples/starlight_university/config_cinematic_navy.json
 ```
 
 ---

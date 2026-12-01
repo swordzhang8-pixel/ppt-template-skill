@@ -1,0 +1,38 @@
+{
+  "org_name": "星辰大学",
+  "org_name_en": "STARLIGHT UNIVERSITY",
+  "org_type": "university",
+  "scenario": "general",
+  "motto": "求真务实 · 逐光致远",
+  "style": "academic",
+  "cinematic_tone": "auto",
+  "include_svg_diagrams": true,
+  "motion": {
+    "enabled": true,
+    "transition": "morph",
+    "animate_elements": false
+  },
+  "export_brand_pack": true,
+  "generate_thumbnail_wall": true,
+  "colors": {
+    "primary": "#0E2158",
+    "secondary": "#1C2578",
+    "accent": "#895F1D",
+    "bg_light": "#F7F7F8",
+    "text_dark": "#1A1E28",
+    "source": "logo_extracted"
+  },
+  "assets": {
+    "logo_path": "examples/starlight_university/assets/starlight_seal.png",
+    "landmark_paths": [
+      "examples/starlight_university/assets/campus_01_plaza.jpg",
+      "examples/starlight_university/assets/campus_02_avenue.jpg",
+      "examples/starlight_university/assets/campus_03_twilight.jpg",
+      "examples/starlight_university/assets/campus_04_courtyard.jpg",
+      "examples/starlight_university/assets/campus_05_lawn.jpg",
+      "examples/starlight_university/assets/campus_06_corridor.jpg"
+    ],
+    "bg_overlay_opacity": 0.55
+  },
+  "output_path": "output/starlight_academic_23slides.pptx"
+}
