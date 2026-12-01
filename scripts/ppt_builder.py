@@ -43,6 +43,7 @@ from image_processor import (
     make_section_bg,
     recolor_transparent_png,
 )
+from layouts.cinematic_deck import build_cinematic_deck
 from layouts.content_slides import (
     build_image_gallery_slide,
     build_team_profile_slide,
@@ -231,7 +232,7 @@ def build_template(config: Dict[str, Any]) -> Path:
     if not style or style == "auto":
         _, suggested_style = resolve_topic_color(topic)
         style = suggested_style or "academic"
-    skin = get_skin(style, colors)
+    skin = get_skin("tech_dark" if style == "cinematic" else style, colors)
 
     # 灵魂符号底纹自动决策（auto -> 挖掘机构/学院文化意象：花卉/航天星轨/DNA双螺旋/海洋水波/科技点阵/中式回纹）
     motif_cfg = config.get("motif", "auto")
@@ -417,9 +418,14 @@ def build_template(config: Dict[str, Any]) -> Path:
                 ending_bg=ending_bg_ready,
                 gallery_photos=gallery_photos_ready,
             )
-            _generate_17_slide_deck(ctx, output_path)
-            patch_theme_xml(output_path, colors, theme_name=config["org_name"])
-            print(f"[OK] 已生成 17 页多图轮换无框杂志风 PPT 模板并写入 theme1.xml：{output_path}")
+            if style == "cinematic":
+                build_cinematic_deck(ctx, pool, output_path)
+                patch_theme_xml(output_path, colors, theme_name=config["org_name"])
+                print(f"[OK] 已生成 10 页电影级暗黑画册风 PPT 模板并写入 theme1.xml：{output_path}")
+            else:
+                _generate_17_slide_deck(ctx, output_path)
+                patch_theme_xml(output_path, colors, theme_name=config["org_name"])
+                print(f"[OK] 已生成 17 页多图轮换无框杂志风 PPT 模板并写入 theme1.xml：{output_path}")
 
     return output_path
 

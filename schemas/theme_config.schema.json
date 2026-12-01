@@ -44,9 +44,9 @@
     },
     "style": {
       "type": "string",
-      "enum": ["academic", "tech_dark", "formal_gov", "eco_fresh", "formal", "modern"],
+      "enum": ["academic", "tech_dark", "formal_gov", "eco_fresh", "cinematic", "formal", "modern"],
       "default": "academic",
-      "description": "4套视觉风格皮肤：academic(象牙白学术风) / tech_dark(深空暗黑发布会风) / formal_gov(庄重政务红金风) / eco_fresh(自然清新画册风)"
+      "description": "5套视觉风格皮肤：academic(象牙白学术风) / tech_dark(深空暗黑风) / formal_gov(庄重政务红金风) / eco_fresh(自然清新风) / cinematic(电影级全出血暗黑画册风)"
     },
     "colors": {
       "type": "object",
