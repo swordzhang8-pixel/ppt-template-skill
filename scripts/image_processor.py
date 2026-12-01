@@ -208,12 +208,47 @@ def add_subtle_darkmode_backing(logo_path: str | Path, output_path: str | Path) 
 
 
 def recolor_transparent_png(src_path: str | Path, output_path: str | Path, target_hex: str) -> Path:
-    """保留透明底 PNG 的 Alpha 通道并将所有非透明像素重染为 target_hex（用于暗黑皮肤下的纯白书法校名）。"""
+    """
+    将单色透明底 PNG 重染为 target_hex（用于暗黑风纯白校徽/书法校名、政务红/生态绿变色）。
+    智能兼容「封闭圆环校徽」（圆环内部残留纯白底色）：若检测到非透明区域同时含大量纯白内底与深色线条，
+    自动按亮度反比镂空纯白内底，避免染色后糊成实心圆饼！
+    """
     img = Image.open(src_path).convert("RGBA")
     tr, tg, tb = hex_to_rgb(target_hex)
-    _, _, _, a = img.split()
-    recolored = Image.new("RGBA", img.size, (tr, tg, tb, 255))
-    recolored.putalpha(a)
+    data = list(img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata())
+
+    opaque_cnt = 0
+    white_cnt = 0
+    dark_cnt = 0
+    for r, g, b, a in data:
+        if a > 30:
+            opaque_cnt += 1
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum >= 235:
+                white_cnt += 1
+            elif lum <= 180:
+                dark_cnt += 1
+
+    has_enclosed_white_bg = (
+        opaque_cnt > 0 and (white_cnt / opaque_cnt) >= 0.15 and (dark_cnt / opaque_cnt) >= 0.08
+    )
+
+    if has_enclosed_white_bg:
+        new_px = []
+        for r, g, b, a in data:
+            if a <= 15:
+                new_px.append((tr, tg, tb, 0))
+            else:
+                lum = 0.299 * r + 0.587 * g + 0.114 * b
+                ink = max(0.0, min(1.0, (245.0 - lum) / 145.0))
+                new_px.append((tr, tg, tb, int(round(a * ink))))
+        recolored = Image.new("RGBA", img.size)
+        recolored.putdata(new_px)
+    else:
+        _, _, _, a = img.split()
+        recolored = Image.new("RGBA", img.size, (tr, tg, tb, 255))
+        recolored.putalpha(a)
+
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     recolored.save(out, format="PNG")

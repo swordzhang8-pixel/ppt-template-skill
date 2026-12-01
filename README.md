@@ -6,25 +6,31 @@
 
 ---
 
-## 视觉效果展示（原创虚拟名校「星辰大学 · Starlight University」全风格实测）
+## 视觉效果展示（原创虚拟名校「星辰大学 · Starlight University」实测）
 
-> 仓库内置完整的原创零版权示例素材 [examples/starlight_university/](./examples/starlight_university/)（含原创学院派圆形校徽 + 6 张校园建筑实景图 + 可直接运行的 JSON 配置），一键复现以下全部 5 大风格：
+> 仓库内置完整的原创零版权示例素材 [examples/starlight_university/](./examples/starlight_university/)（含原创学院派圆形校徽 + 6 张校园建筑大片 + 可直接运行的 JSON 配置）。
 
-### 1. 象牙白学术咨询风（`style: "academic"` · 23 页含 6 套原生可编辑 SVG 图示）
-![Starlight Academic Showcase](docs/showcase_academic.png)
+### 1. 只输一个名字 → 自动配校徽、官方色与校园大片，一键出真母版 PPT
+![PPT Template Skill Workflow](docs/hero_workflow.png)
 
-### 2. 电影级全出血画册风（`style: "cinematic"` · 14 页 + 原生电影正文母版）
-> 支持 6 套通用色彩基调（`auto` / `obsidian` / `navy` / `forest` / `crimson` / `ivory`），在 PowerPoint 中按 `Ctrl+M` 自动生成对应主题的标准正文页。
+### 2. 5 大并列视觉风格一键切换（同一校徽自动智能镂空变色）
+![5 Styles Comparison](docs/styles_comparison.png)
 
-| 深海藏青基调（`cinematic_tone: "navy"`） | 宣纸亮白基调（`cinematic_tone: "ivory"`） |
+### 3. 核心高光内页特写（电影三联画 / KPI 大片 / 原生可编辑 SVG 图示 / `Ctrl+M` 原生正文母版）
+![Core Slide Highlights](docs/highlights_pages.png)
+
+<details>
+<summary>点击展开：查看 23 页标准风 & 14 页电影风全套缩略图总览墙</summary>
+
+| 学术咨询风（23 页） | 电影深海藏青风（14 页） |
 | :---: | :---: |
-| ![Cinematic Navy](docs/showcase_cinematic_navy.png) | ![Cinematic Ivory](docs/showcase_cinematic_ivory.png) |
+| ![Academic Wall](docs/showcase_academic.png) | ![Cinematic Navy Wall](docs/showcase_cinematic_navy.png) |
 
-### 3. 更多内置并列风格一键切换（深空暗黑 / 庄重政务红金 / 自然清新）
+| 电影宣纸亮白风（14 页） | 深空暗黑风（23 页） | 庄重政务风（23 页） | 自然清新风（23 页） |
+| :---: | :---: | :---: | :---: |
+| ![Cinematic Ivory](docs/showcase_cinematic_ivory.png) | ![Tech Dark](docs/showcase_tech_dark.png) | ![Formal Gov](docs/showcase_formal_gov.png) | ![Eco Fresh](docs/showcase_eco_fresh.png) |
 
-| 深空暗黑发布会风（`tech_dark` · 23 页） | 庄重政务红金风（`formal_gov` · 23 页） | 自然清新画册风（`eco_fresh` · 23 页） |
-| :---: | :---: | :---: |
-| ![Tech Dark](docs/showcase_tech_dark.png) | ![Formal Gov](docs/showcase_formal_gov.png) | ![Eco Fresh](docs/showcase_eco_fresh.png) |
+</details>
 
 ---
 
