@@ -1,4 +1,4 @@
-# ppt-template-skill · v2.5
+# ppt-template-skill · v2.6
 
 Generate branded PowerPoint templates for universities and organizations, or rebrand an existing PPTX. Export native layouts, editable diagrams, a clean master, and an AI-ready brand pack.
 
@@ -11,6 +11,7 @@ An AI agent uses `SKILL.md` to research the institution and prepare assets and c
 - **Rebranded PPTX files** that retain the source slide structure while updating theme colors, selected color clusters and large slide-level photographs. Photo replacement retains shape IDs, rotation, effects and animation targets.
 - **An AI brand pack** containing `clean_master.pptx`, brand assets, `brand.json`, `style.json`, `layouts.json` and `AGENT_PROMPT.md`.
 - **Technical QA** for text contrast, overlapping text boxes, source-photo reuse, missing backgrounds, animation references and known XML structure errors.
+- **A bounded asset workflow** with concurrent downloads, reviewed institution caches, reusable Python environments and measured stage reports.
 
 ## Visual examples
 
@@ -40,13 +41,12 @@ These images illustrate the design styles. Generate the current examples to insp
 Run commands from the repository directory with Python 3.11 or later.
 
 ```bash
-python -m venv .venv
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-# macOS / Linux
-# source .venv/bin/activate
+python scripts/setup_env.py --install --report workspace/environment.json
+```
 
-python -m pip install -r requirements.txt
+The setup command reuses a healthy current Python or project `.venv`. It installs requirements only when needed. Use the executable in the report's `python` field for subsequent commands. If setup created `.venv`, activate it with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux, then run:
+
+```bash
 python scripts/ppt_builder.py --config examples/starlight_university/config_academic.json --qa --require-unique-bg --qa-report output/starlight_qa.json
 ```
 
@@ -90,13 +90,37 @@ Keep original logos as PNG with alpha. Rasterize an SVG logo using a suitable co
 ## Asset collection
 
 ```bash
-python scripts/fetch_assets.py --query "University name campus architecture" --out workspace/my_org/photos --count 16 --region auto
+python scripts/fetch_assets.py --query "University name campus architecture" --out workspace/my_org/photos --style academic --org-id my-university-main-campus --region auto
 python scripts/fetch_assets.py --out workspace/my_org/photos --select 1,2,3,4,5,6,7,8
 ```
 
-Inspect `contact_sheet.png`, the original images and source pages before selecting IDs. Candidate downloads are unreviewed until selection. Caches require the same query and an explicit review flag. Search channels have timeouts and network-dependent availability.
+Inspect `contact_sheet.png`, the original images and source pages before selecting IDs. Candidate downloads are unreviewed until selection. The collector filters images below 1400×780, unsuitable aspect ratios and low heuristic sharpness. Processed standard photo backgrounds also receive a mild sharpening pass and low-resolution warnings. Strict background QA includes a blur heuristic; actual scene detail still needs visual review.
+
+| Default | Behavior |
+| --- | --- |
+| `--style academic` | Collect eight unique photographs for standard styles; `cinematic` targets sixteen |
+| `--workers 4` | Up to four concurrent downloads, reduced when fewer photos are needed; configurable from 1–8 |
+| `--budget-seconds 90` | Stop scheduling and accepting network results when the collection budget expires |
+| `--max-candidates 32` | Bound candidate URLs across search channels |
+| `--request-timeout 7` | Bound individual download requests; search requests use up to five seconds |
+
+Local filtering/contact-sheet work and in-flight OS networking cleanup may extend wall time beyond the collection budget. Download workers only return bytes; late results cannot modify assets or manifests.
+
+With an explicit canonical `--org-id`, selecting IDs copies approved photos into `workspace/asset_cache/`. The same verified institution/campus can reuse these photos across queries, styles and output folders. `--cache-dir` changes the cache location. Without an institution ID, local cache reuse requires an exact query match. Reuse verifies hashes, dimensions and sharpness; altered or missing files are skipped, and new candidates still need review. `--force` bypasses lookup for a new collection round. Keep distinct campuses/departments separate when their imagery should not mix.
 
 If search fails, inspect diagnostics and use official media pages or user-supplied files. Record the source page and applicable usage information. Label generated atmosphere images as illustrations.
+
+## Runtime and troubleshooting
+
+The installed Skill reuses dependencies, limits photo research to an initial round plus one targeted follow-up, and allows one corrective rebuild after a diagnosed failure. It keeps technical QA enabled and does not rerun the development suite for every template. Cinematic generation skips standard-style background preparation that it does not use.
+
+Three reports help identify where time goes:
+
+- `workspace/environment.json`: environment check and any installation stages.
+- `assets_manifest.json`: cache lookup, search, download/filter and contact-sheet stages, plus request counts, cache hits and budget diagnostics.
+- `--qa-report <path.json>`: configuration, brand/photo preparation, generation, theme patching, pack export, overview and technical QA stages when performed.
+
+Each `timings` object has a run ID, stage durations, total measured run time and counters. Process startup/imports, agent reasoning, browser research and manual review are outside these measurements. A first run can include installation and new institution research; a repeat run may reuse both. Compare the reports before attributing a 15–30 minute end-to-end run to the PPTX engine, and avoid treating a cached local build as a total-time guarantee.
 
 ## SVG diagrams
 
@@ -127,13 +151,14 @@ Inspect `semantic_layout_map` before selecting layouts. Unknown indices are `nul
 
 ```bash
 python tests/test_pipeline.py
-python -m unittest discover -s tests -p "test_regressions.py" -v
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Set `PPT_SKILL_TEST_ROOT` to redirect pipeline fixtures and outputs to an isolated directory. Regression tests use temporary files and offline mocked search responses. GitHub Actions runs both suites.
+Set `PPT_SKILL_TEST_ROOT` to redirect pipeline fixtures and outputs to an isolated directory. Regression tests use temporary files and offline mocked search responses. They cover template styles, QA, concurrency, budget exhaustion, cache integrity/isolation and dependency reuse. GitHub Actions runs the pipeline and regression suites.
 
 ## Changelog
 
+- **v2.6** adds bounded concurrent photo collection, reviewed institution caches, dependency reuse, stage timing reports and a bounded agent workflow. It also includes higher-resolution/sharpness filtering, background sharpening and strict blur diagnostics.
 - **v2.5** adds atomic rebranding, early XML validation, effective photo tint settings, SVG capability errors, a generation-plus-QA command, JSON reports and corrected example photo allocation.
 - **v2.4** adds search routing diagnostics and reviewed-cache handling, source-photo tracking, safer image replacement, expanded QA and regression CI.
 - **v2.3** adds reference-template rebranding and light/dark style extraction.

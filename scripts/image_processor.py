@@ -596,8 +596,15 @@ def compose_right_aligned_photo(
 
     # 按高度缩放到 th（若图较窄，至少缩放到目标宽度的 72% 覆盖右侧视觉区）
     scale = max(th / rh, (tw * 0.72) / rw)
+    if rw < 1200 or rh < 680 or scale > 1.55:
+        print(
+            f"[WARN][LowResPhoto] 实景图 {Path(image_path).name} 分辨率仅 {rw}x{rh}（放大倍数 {scale:.2f}x），"
+            f"铺满 16:9 封面可能发虚模糊！建议更换 >= 1400x780 的高清实景原图。"
+        )
     nw, nh = int(rw * scale), int(rh * scale)
     scaled = raw.resize((nw, nh), Image.Resampling.LANCZOS)
+    # 施加克制的杂志级微锐化，让建筑窗格与轮廓在投影仪上更锐利通透
+    scaled = scaled.filter(ImageFilter.UnsharpMask(radius=1.0, percent=60, threshold=3))
 
     # 垂直居中裁切至 th
     if nh > th:

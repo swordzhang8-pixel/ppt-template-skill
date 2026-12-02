@@ -37,8 +37,11 @@ class RegressionTests(unittest.TestCase):
         self.photos = []
         for index in range(16):
             path = self.root / f"photo{index}.jpg"
-            image = Image.new("RGB", (1280, 720), (90 + index*3, 110, 130))
-            ImageDraw.Draw(image).rectangle((800+index, 100, 1200, 600), fill=(180, 170, 140))
+            image = Image.new("RGB", (1600, 900), (200 + index, 205, 210))
+            draw = ImageDraw.Draw(image)
+            for x in range(index, 1600, 25):
+                for y in range(0, 900, 25):
+                    draw.rectangle((x, y, x+14, y+16), fill=(25, 35, 50))
             image.save(path)
             self.photos.append(str(path))
         image = Image.new("RGBA", (1200, 1200), (0, 0, 0, 0))
@@ -317,6 +320,9 @@ class RegressionTests(unittest.TestCase):
         data = json.loads(report.read_text(encoding="utf-8"))
         self.assertEqual(data["technical_qa"], "passed")
         self.assertEqual(data["visual_review"], "pending")
+        self.assertEqual(data["timings"]["counters"], {"generation_attempts": 1, "qa_runs": 1})
+        for stage in ("configuration", "asset_validation", "photo_preparation", "deck_generation", "technical_qa"):
+            self.assertIn(stage, data["timings"]["stages"])
         original = config_file.read_bytes()
         colliding_command = command[:-1] + [str(config_file)]
         result = subprocess.run(colliding_command, cwd=ROOT, env=env, capture_output=True,
@@ -336,7 +342,7 @@ class RegressionTests(unittest.TestCase):
 
     def test_cache_requires_review_and_matching_query(self):
         buffer = io.BytesIO()
-        Image.effect_noise((1200, 800), 70).convert("RGB").save(buffer, format="JPEG", quality=95)
+        Image.effect_noise((1600, 900), 70).convert("RGB").save(buffer, format="JPEG", quality=95)
         directory = self.root / "fetch"
         with patch.object(fetch_assets, "_search_bing_images", return_value=[("https://example/image", "Campus", "https://example")]),              patch.object(fetch_assets, "_search_wikimedia_commons", return_value=[]),              patch.object(fetch_assets, "_http_get", return_value=(buffer.getvalue(), None)) as http:
             result = fetch_assets.fetch_candidates("School A", directory, count=1)

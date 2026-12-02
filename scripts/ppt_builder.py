@@ -32,6 +32,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from brand_pack_exporter import export_brand_pack
+from run_metrics import RunMetrics, write_json_atomic
 from photo_sources import store_photo_sources, source_identity
 from color_engine import are_hues_harmonious, derive_palette, extract_logo_primary_color, resolve_colors, resolve_topic_color
 from image_processor import (
@@ -235,39 +236,45 @@ def _generate_standard_deck(
     return len(ctx.prs.slides)
 
 
-def build_template(config: Dict[str, Any]) -> Path:
+def build_template(config: Dict[str, Any], metrics: Optional[RunMetrics] = None) -> Path:
+    metrics = metrics or RunMetrics()
+    metrics.counters["generation_attempts"] = metrics.counters.get("generation_attempts", 0) + 1
     output_path = Path(config["output_path"])
     if not output_path.is_absolute():
         output_path = PROJECT_ROOT / output_path
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    assets = config.get("assets", {}) or {}
-    for key, value in assets.items():
-        if key.endswith("_path") and value and not Path(value).is_file():
-            raise FileNotFoundError(f"Missing asset {key}: {value}")
-    for value in assets.get("landmark_paths", []):
-        if not Path(value).is_file():
-            raise FileNotFoundError(f"Missing landmark image: {value}")
-    logo_raw = assets.get("logo_path")
-    secondary_logo_raw = assets.get("secondary_logo_path")
-    wordmark_raw = assets.get("wordmark_path")
-    lockup_raw = assets.get("lockup_path")
-    cover_bg_raw = assets.get("cover_bg_path")
-    section_bg_raw = assets.get("section_bg_path")
-    ending_bg_raw = assets.get("ending_bg_path")
-    landmark_raws = [p for p in (assets.get("landmark_paths") or []) if p and Path(p).exists()]
+    with metrics.stage("asset_validation"):
+        assets = config.get("assets", {}) or {}
+        for key, value in assets.items():
+            if key.endswith("_path") and value and not Path(value).is_file():
+                raise FileNotFoundError(f"Missing asset {key}: {value}")
+        for value in assets.get("landmark_paths", []):
+            if not Path(value).is_file():
+                raise FileNotFoundError(f"Missing landmark image: {value}")
+        logo_raw = assets.get("logo_path")
+        secondary_logo_raw = assets.get("secondary_logo_path")
+        wordmark_raw = assets.get("wordmark_path")
+        lockup_raw = assets.get("lockup_path")
+        cover_bg_raw = assets.get("cover_bg_path")
+        section_bg_raw = assets.get("section_bg_path")
+        ending_bg_raw = assets.get("ending_bg_path")
+        landmark_raws = [p for p in (assets.get("landmark_paths") or []) if p and Path(p).exists()]
 
-    # 汇总所有可用地标风景照（去重保序），用于封面/多章节/画廊/封底的不重复轮换
-    pool: list[Path] = []
-    seen_sources = set()
-    photo_sources = []
-    for p in [cover_bg_raw, section_bg_raw, ending_bg_raw, *landmark_raws]:
-        if p and Path(p).exists():
-            resolved = Path(p).resolve()
-            identity = source_identity(resolved)
-            if identity not in seen_sources:
-                seen_sources.add(identity)
-                pool.append(resolved)
+        # 汇总所有可用地标风景照（去重保序），用于封面/多章节/画廊/封底的不重复轮换
+        pool: list[Path] = []
+        seen_sources = set()
+        source_hashes = {}
+        photo_sources = []
+        for p in [cover_bg_raw, section_bg_raw, ending_bg_raw, *landmark_raws]:
+            if p and Path(p).exists():
+                resolved = Path(p).resolve()
+                if resolved not in source_hashes:
+                    source_hashes[resolved] = source_identity(resolved)
+                identity = source_hashes[resolved]
+                if identity not in seen_sources:
+                    seen_sources.add(identity)
+                    pool.append(resolved)
 
     topic = config.get("topic", "")
     scenario_name = config.get("scenario", "general")
@@ -291,27 +298,30 @@ def build_template(config: Dict[str, Any]) -> Path:
             )
         ref_path = ref_candidate.resolve()
         if ref_mode == "rebrand_inplace":
-            with tempfile.TemporaryDirectory(prefix="rebrand_") as rtmp:
-                info = rebrand_reference_pptx(
-                    ref_pptx=ref_path,
-                    output_path=output_path,
-                    colors=colors,
-                    org_name=config["org_name"],
-                    logo_path=Path(logo_raw) if (logo_raw and Path(logo_raw).exists()) else None,
-                    landmark_paths=pool,
-                    tmp_dir=Path(rtmp),
-                    skip_logo_bg_removal=bool(assets.get("skip_logo_bg_removal", False)),
-                )
+            with metrics.stage("reference_rebrand"):
+                with tempfile.TemporaryDirectory(prefix="rebrand_") as rtmp:
+                    info = rebrand_reference_pptx(
+                        ref_pptx=ref_path,
+                        output_path=output_path,
+                        colors=colors,
+                        org_name=config["org_name"],
+                        logo_path=Path(logo_raw) if (logo_raw and Path(logo_raw).exists()) else None,
+                        landmark_paths=pool,
+                        tmp_dir=Path(rtmp),
+                        skip_logo_bg_removal=bool(assets.get("skip_logo_bg_removal", False)),
+                    )
             ref_skin = get_skin("tech_dark" if info["is_dark_reference"] else "academic", colors)
             print(
                 f"[OK] 已基于外部参考模板 {ref_path.name} 完成高保真机构换肤（重染 {info['remapped_hardcoded_colors']} 处色块 + 替换 {info['replaced_photos']} 张机构大图 + theme1.xml + 校徽注入）：{output_path}"
             )
             if config.get("export_brand_pack", True):
                 svg_list = list_svg_diagram_templates(SVG_DIAGRAM_DIR)
-                pack_dir = export_brand_pack(output_path, config, colors, ref_skin, svg_list)
+                with metrics.stage("brand_pack_export"):
+                    pack_dir = export_brand_pack(output_path, config, colors, ref_skin, svg_list)
                 print(f"[OK] 已同步导出人机通用 Brand/Style/Layout 模板包（含 clean_master.pptx）：{pack_dir}")
             if config.get("generate_thumbnail_wall", True):
-                wall_path = generate_thumbnail_wall(output_path)
+                with metrics.stage("overview_render"):
+                    wall_path = generate_thumbnail_wall(output_path)
                 print(f"[OK] 已生成 4xN 全景缩略图总览墙：{wall_path}")
             return output_path
         elif ref_mode == "style_extract":
@@ -357,158 +367,161 @@ def build_template(config: Dict[str, Any]) -> Path:
         motif_type = motif_cfg
 
     with tempfile.TemporaryDirectory(prefix="ppt_tpl_") as tmp_dir:
-        tmp_path = Path(tmp_dir)
-        clean_logo: Optional[Path] = None
-        clean_secondary_logo: Optional[Path] = None
-        clean_wordmark: Optional[Path] = None
-        clean_lockup: Optional[Path] = None
-        watermark_logo: Optional[Path] = None
-        watermark_white: Optional[Path] = None
-        if custom_motif_raw and Path(custom_motif_raw).exists():
-            # 支持纯白底黑线稿或透明底 PNG：先用反向亮度提取精细线条（保留全部细腻叶脉/花瓣），再按主题色染成 13% 清晰雅致底纹
-            from image_processor import _rgb_white_bg_to_transparent_motif
-            motif_overlay = _rgb_white_bg_to_transparent_motif(
-                custom_motif_raw,
-                tmp_path / "motif_overlay.png",
-                "#FFFFFF" if skin.is_dark else colors["primary"],
-                alpha_ratio=0.14 if skin.is_dark else 0.13,
-            )
-        else:
-            motif_overlay = generate_motif_overlay(
-                tmp_path / "motif_overlay.png", motif_type=motif_type, tint_hex=colors["primary"], is_dark=skin.is_dark
-            )
-        cover_bg_ready: Optional[Path] = None
-        section_bgs_ready: list[Path] = []
-        ending_bg_ready: Optional[Path] = None
-        gallery_photos_ready: list[Path] = []
+        with metrics.stage("brand_preparation"):
+            tmp_path = Path(tmp_dir)
+            clean_logo: Optional[Path] = None
+            clean_secondary_logo: Optional[Path] = None
+            clean_wordmark: Optional[Path] = None
+            clean_lockup: Optional[Path] = None
+            watermark_logo: Optional[Path] = None
+            watermark_white: Optional[Path] = None
+            if custom_motif_raw and Path(custom_motif_raw).exists():
+                # 支持纯白底黑线稿或透明底 PNG：先用反向亮度提取精细线条（保留全部细腻叶脉/花瓣），再按主题色染成 13% 清晰雅致底纹
+                from image_processor import _rgb_white_bg_to_transparent_motif
+                motif_overlay = _rgb_white_bg_to_transparent_motif(
+                    custom_motif_raw,
+                    tmp_path / "motif_overlay.png",
+                    "#FFFFFF" if skin.is_dark else colors["primary"],
+                    alpha_ratio=0.14 if skin.is_dark else 0.13,
+                )
+            else:
+                motif_overlay = generate_motif_overlay(
+                    tmp_path / "motif_overlay.png", motif_type=motif_type, tint_hex=colors["primary"], is_dark=skin.is_dark
+                )
+            cover_bg_ready: Optional[Path] = None
+            section_bgs_ready: list[Path] = []
+            ending_bg_ready: Optional[Path] = None
+            gallery_photos_ready: list[Path] = []
 
-        # 校徽/校名智能色彩适配（Smart Logo-Color Harmony）：
-        # - 暗黑皮肤 (tech_dark)：单色校徽与书法校名自动重染纯白 #FFFFFF，多彩院徽加微光圆衬
-        # - 亮色皮肤：若校徽原色与当前主题主色属于邻近和谐色（色相差 <= 95°，如蓝校徽+绿主题），
-        #   则保留校徽与书法校名原本的官方颜色以丰富层次；若超过 95°（如蓝校徽+政务红），则自动重染为主色防撞色。
-        brand_target_hex = "#FFFFFF" if skin.is_dark else colors["primary"]
-        keep_original_brand_color = False
+            # 校徽/校名智能色彩适配（Smart Logo-Color Harmony）：
+            # - 暗黑皮肤 (tech_dark)：单色校徽与书法校名自动重染纯白 #FFFFFF，多彩院徽加微光圆衬
+            # - 亮色皮肤：若校徽原色与当前主题主色属于邻近和谐色（色相差 <= 95°，如蓝校徽+绿主题），
+            #   则保留校徽与书法校名原本的官方颜色以丰富层次；若超过 95°（如蓝校徽+政务红），则自动重染为主色防撞色。
+            brand_target_hex = "#FFFFFF" if skin.is_dark else colors["primary"]
+            keep_original_brand_color = False
 
-        skip_logo_bg = bool(assets.get("skip_logo_bg_removal", False))
-        if logo_raw and Path(logo_raw).exists():
-            raw_clean_logo = prepare_brand_asset(logo_raw, tmp_path / "logo_clean.png", skip_logo_bg)
-            watermark_logo = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm.png", colors["primary"], alpha_ratio=0.055)
-            watermark_white = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm_white.png", "#FFFFFF", alpha_ratio=0.07)
+            skip_logo_bg = bool(assets.get("skip_logo_bg_removal", False))
+            if logo_raw and Path(logo_raw).exists():
+                raw_clean_logo = prepare_brand_asset(logo_raw, tmp_path / "logo_clean.png", skip_logo_bg)
+                watermark_logo = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm.png", colors["primary"], alpha_ratio=0.055)
+                watermark_white = make_logo_watermark(raw_clean_logo, tmp_path / "logo_wm_white.png", "#FFFFFF", alpha_ratio=0.07)
 
-            logo_orig_hex = extract_logo_primary_color(raw_clean_logo)
-            if not skin.is_dark and logo_orig_hex and are_hues_harmonious(logo_orig_hex, colors["primary"]):
-                keep_original_brand_color = True
+                logo_orig_hex = extract_logo_primary_color(raw_clean_logo)
+                if not skin.is_dark and logo_orig_hex and are_hues_harmonious(logo_orig_hex, colors["primary"]):
+                    keep_original_brand_color = True
 
-            if skip_logo_bg:
-                clean_logo = raw_clean_logo
-            elif skin.is_dark:
-                if is_monochrome_logo(raw_clean_logo):
-                    clean_logo = recolor_transparent_png(raw_clean_logo, tmp_path / "logo_themed.png", "#FFFFFF")
+                if skip_logo_bg:
+                    clean_logo = raw_clean_logo
+                elif skin.is_dark:
+                    if is_monochrome_logo(raw_clean_logo):
+                        clean_logo = recolor_transparent_png(raw_clean_logo, tmp_path / "logo_themed.png", "#FFFFFF")
+                    else:
+                        clean_logo = add_subtle_darkmode_backing(raw_clean_logo, tmp_path / "logo_dark_backed.png")
+                elif keep_original_brand_color:
+                    clean_logo = raw_clean_logo
+                elif is_monochrome_logo(raw_clean_logo):
+                    clean_logo = recolor_transparent_png(raw_clean_logo, tmp_path / "logo_themed.png", brand_target_hex)
                 else:
-                    clean_logo = add_subtle_darkmode_backing(raw_clean_logo, tmp_path / "logo_dark_backed.png")
-            elif keep_original_brand_color:
-                clean_logo = raw_clean_logo
-            elif is_monochrome_logo(raw_clean_logo):
-                clean_logo = recolor_transparent_png(raw_clean_logo, tmp_path / "logo_themed.png", brand_target_hex)
-            else:
-                clean_logo = raw_clean_logo
+                    clean_logo = raw_clean_logo
 
-        if secondary_logo_raw and Path(secondary_logo_raw).exists():
-            raw_sec_logo = prepare_brand_asset(secondary_logo_raw, tmp_path / "secondary_logo_clean.png", skip_logo_bg)
-            if skip_logo_bg:
-                clean_secondary_logo = raw_sec_logo
-            elif skin.is_dark:
-                if is_monochrome_logo(raw_sec_logo):
-                    clean_secondary_logo = recolor_transparent_png(raw_sec_logo, tmp_path / "sec_logo_themed.png", "#FFFFFF")
+            if secondary_logo_raw and Path(secondary_logo_raw).exists():
+                raw_sec_logo = prepare_brand_asset(secondary_logo_raw, tmp_path / "secondary_logo_clean.png", skip_logo_bg)
+                if skip_logo_bg:
+                    clean_secondary_logo = raw_sec_logo
+                elif skin.is_dark:
+                    if is_monochrome_logo(raw_sec_logo):
+                        clean_secondary_logo = recolor_transparent_png(raw_sec_logo, tmp_path / "sec_logo_themed.png", "#FFFFFF")
+                    else:
+                        clean_secondary_logo = add_subtle_darkmode_backing(raw_sec_logo, tmp_path / "sec_logo_dark_backed.png")
+                elif is_monochrome_logo(raw_sec_logo) and not keep_original_brand_color:
+                    clean_secondary_logo = recolor_transparent_png(raw_sec_logo, tmp_path / "sec_logo_themed.png", brand_target_hex)
                 else:
-                    clean_secondary_logo = add_subtle_darkmode_backing(raw_sec_logo, tmp_path / "sec_logo_dark_backed.png")
-            elif is_monochrome_logo(raw_sec_logo) and not keep_original_brand_color:
-                clean_secondary_logo = recolor_transparent_png(raw_sec_logo, tmp_path / "sec_logo_themed.png", brand_target_hex)
-            else:
-                clean_secondary_logo = raw_sec_logo
+                    clean_secondary_logo = raw_sec_logo
 
-        if wordmark_raw and Path(wordmark_raw).exists():
-            raw_wm = prepare_brand_asset(wordmark_raw, tmp_path / "wordmark_clean.png", skip_logo_bg, max_size=900)
-            if skip_logo_bg:
-                clean_wordmark = raw_wm
-            elif skin.is_dark:
-                clean_wordmark = recolor_transparent_png(raw_wm, tmp_path / "wordmark_themed.png", "#FFFFFF")
-            elif keep_original_brand_color:
-                clean_wordmark = raw_wm
-            else:
-                clean_wordmark = recolor_transparent_png(raw_wm, tmp_path / "wordmark_themed.png", brand_target_hex)
+            if wordmark_raw and Path(wordmark_raw).exists():
+                raw_wm = prepare_brand_asset(wordmark_raw, tmp_path / "wordmark_clean.png", skip_logo_bg, max_size=900)
+                if skip_logo_bg:
+                    clean_wordmark = raw_wm
+                elif skin.is_dark:
+                    clean_wordmark = recolor_transparent_png(raw_wm, tmp_path / "wordmark_themed.png", "#FFFFFF")
+                elif keep_original_brand_color:
+                    clean_wordmark = raw_wm
+                else:
+                    clean_wordmark = recolor_transparent_png(raw_wm, tmp_path / "wordmark_themed.png", brand_target_hex)
 
-        if lockup_raw and Path(lockup_raw).exists():
-            raw_lu = prepare_brand_asset(lockup_raw, tmp_path / "lockup_clean.png", skip_logo_bg)
-            if skip_logo_bg:
-                clean_lockup = raw_lu
-            elif skin.is_dark and is_monochrome_logo(raw_lu):
-                clean_lockup = recolor_transparent_png(raw_lu, tmp_path / "lockup_themed.png", "#FFFFFF")
-            elif not keep_original_brand_color and is_monochrome_logo(raw_lu):
-                clean_lockup = recolor_transparent_png(raw_lu, tmp_path / "lockup_themed.png", brand_target_hex)
-            else:
-                clean_lockup = raw_lu
+            if lockup_raw and Path(lockup_raw).exists():
+                raw_lu = prepare_brand_asset(lockup_raw, tmp_path / "lockup_clean.png", skip_logo_bg)
+                if skip_logo_bg:
+                    clean_lockup = raw_lu
+                elif skin.is_dark and is_monochrome_logo(raw_lu):
+                    clean_lockup = recolor_transparent_png(raw_lu, tmp_path / "lockup_themed.png", "#FFFFFF")
+                elif not keep_original_brand_color and is_monochrome_logo(raw_lu):
+                    clean_lockup = recolor_transparent_png(raw_lu, tmp_path / "lockup_themed.png", brand_target_hex)
+                else:
+                    clean_lockup = raw_lu
 
-        if pool:
-            # 严格去重分配器（Unique Slot Allocator）：
-            cover_src = Path(cover_bg_raw).resolve() if (cover_bg_raw and Path(cover_bg_raw).exists()) else pool[0]
+        with metrics.stage("photo_preparation"):
+            if pool and style != "cinematic":
+                # 严格去重分配器（Unique Slot Allocator）：
+                cover_src = Path(cover_bg_raw).resolve() if (cover_bg_raw and Path(cover_bg_raw).exists()) else pool[0]
 
-            if ending_bg_raw and Path(ending_bg_raw).exists():
-                end_src = Path(ending_bg_raw).resolve()
-            else:
-                non_cover = [p for p in pool if p != cover_src]
-                end_src = non_cover[-1] if non_cover else cover_src
+                if ending_bg_raw and Path(ending_bg_raw).exists():
+                    end_src = Path(ending_bg_raw).resolve()
+                else:
+                    non_cover = [p for p in pool if p != cover_src]
+                    end_src = non_cover[-1] if non_cover else cover_src
 
-            remaining = [p for p in pool if p not in (cover_src, end_src)]
-            if section_bg_raw and Path(section_bg_raw).exists():
-                sec_pref = Path(section_bg_raw).resolve()
-                if sec_pref in remaining:
-                    remaining.remove(sec_pref)
-                    remaining.insert(0, sec_pref)
-                elif sec_pref not in (cover_src, end_src):
-                    remaining.insert(0, sec_pref)
+                remaining = [p for p in pool if p not in (cover_src, end_src)]
+                if section_bg_raw and Path(section_bg_raw).exists():
+                    sec_pref = Path(section_bg_raw).resolve()
+                    if sec_pref in remaining:
+                        remaining.remove(sec_pref)
+                        remaining.insert(0, sec_pref)
+                    elif sec_pref not in (cover_src, end_src):
+                        remaining.insert(0, sec_pref)
 
-            sec_pool = remaining if remaining else ([p for p in pool if p != cover_src] or pool)
+                sec_pool = remaining if remaining else ([p for p in pool if p != cover_src] or pool)
 
-            photo_sources.append({"slot": "cover", "sha256": source_identity(cover_src)})
-            cover_bg_ready = make_editorial_cover_bg(
-                cover_src, tmp_path / "cover_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark, overlay_opacity=assets.get("bg_overlay_opacity")
-            )
-            sec_candidates_3 = list(sec_pool)
-            for p in pool:
-                if p not in sec_candidates_3:
-                    sec_candidates_3.append(p)
-            for idx in range(3):
-                src = sec_candidates_3[idx % len(sec_candidates_3)]
-                photo_sources.append({"slot": f"section_{idx+1}", "sha256": source_identity(src)})
-                sec_out = make_section_bg(src, tmp_path / f"section_{idx+1}.jpg", primary_hex=colors["primary"], overlay_opacity=assets.get("bg_overlay_opacity"))
-                section_bgs_ready.append(sec_out)
+                photo_sources.append({"slot": "cover", "sha256": source_hashes[cover_src]})
+                cover_bg_ready = make_editorial_cover_bg(
+                    cover_src, tmp_path / "cover_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark, overlay_opacity=assets.get("bg_overlay_opacity")
+                )
+                sec_candidates_3 = list(sec_pool)
+                for p in pool:
+                    if p not in sec_candidates_3:
+                        sec_candidates_3.append(p)
+                for idx in range(3):
+                    src = sec_candidates_3[idx % len(sec_candidates_3)]
+                    photo_sources.append({"slot": f"section_{idx+1}", "sha256": source_hashes[src]})
+                    sec_out = make_section_bg(src, tmp_path / f"section_{idx+1}.jpg", primary_hex=colors["primary"], overlay_opacity=assets.get("bg_overlay_opacity"))
+                    section_bgs_ready.append(sec_out)
 
-            photo_sources.append({"slot": "ending", "sha256": source_identity(end_src)})
-            ending_bg_ready = make_editorial_cover_bg(
-                end_src, tmp_path / "ending_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark, overlay_opacity=assets.get("bg_overlay_opacity")
-            )
+                photo_sources.append({"slot": "ending", "sha256": source_hashes[end_src]})
+                ending_bg_ready = make_editorial_cover_bg(
+                    end_src, tmp_path / "ending_editorial.jpg", canvas_hex=skin.canvas_bg, primary_hex=colors["primary"], dark_mode=skin.is_dark, overlay_opacity=assets.get("bg_overlay_opacity")
+                )
 
-            if len(pool) >= 2:
-                gallery_sizes = [(1256, 510), (604, 330), (604, 330)]
-                for g_idx, g_size in enumerate(gallery_sizes):
-                    used = {item["sha256"] for item in photo_sources}
-                    available = [p for p in pool if source_identity(p) not in used]
-                    if not available:
-                        print("[NOTE] No unused gallery photos remain; keeping editable image placeholders.")
-                        break
-                    src = available[0]
-                    photo_sources.append({"slot": f"gallery_{g_idx+1}", "sha256": source_identity(src)})
-                    g_img = crop_to_aspect(src, target_size=g_size)
-                    g_out = tmp_path / f"gallery_{g_idx+1}.jpg"
-                    g_img.save(g_out, quality=92)
-                    gallery_photos_ready.append(g_out)
+                if len(pool) >= 2:
+                    gallery_sizes = [(1256, 510), (604, 330), (604, 330)]
+                    for g_idx, g_size in enumerate(gallery_sizes):
+                        used = {item["sha256"] for item in photo_sources}
+                        available = [p for p in pool if source_hashes[p] not in used]
+                        if not available:
+                            print("[NOTE] No unused gallery photos remain; keeping editable image placeholders.")
+                            break
+                        src = available[0]
+                        photo_sources.append({"slot": f"gallery_{g_idx+1}", "sha256": source_hashes[src]})
+                        g_img = crop_to_aspect(src, target_size=g_size)
+                        g_out = tmp_path / f"gallery_{g_idx+1}.jpg"
+                        g_img.save(g_out, quality=92)
+                        gallery_photos_ready.append(g_out)
 
         skeleton_path = SKELETON_DIR / f"{style}.pptx"
 
         if skeleton_path.exists():
             shutil.copy2(skeleton_path, output_path)
-            patch_theme_xml(output_path, colors, theme_name=config["org_name"])
+            with metrics.stage("theme_patch"):
+                patch_theme_xml(output_path, colors, theme_name=config["org_name"])
             print(f"[OK] 已基于手工骨架 {skeleton_path.name} 注入主题色并生成模板：{output_path}")
         else:
             prs = Presentation()
@@ -543,23 +556,29 @@ def build_template(config: Dict[str, Any]) -> Path:
             motion_cfg = config.get("motion", {"enabled": True, "transition": "morph", "animate_elements": False})
             include_svg = bool(config.get("include_svg_diagrams", True))
             if style == "cinematic":
-                build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone, motion_cfg=motion_cfg, overlay_opacity=assets.get("bg_overlay_opacity"))
-                patch_theme_xml(output_path, colors, theme_name=config["org_name"])
+                with metrics.stage("deck_generation"):
+                    build_cinematic_deck(ctx, pool, output_path, tone=cinematic_tone, motion_cfg=motion_cfg, overlay_opacity=assets.get("bg_overlay_opacity"))
+                with metrics.stage("theme_patch"):
+                    patch_theme_xml(output_path, colors, theme_name=config["org_name"])
                 print(f"[OK] 已生成 14 页电影级全出血画册风 PPT 模板（基调: {cinematic_tone}，含原生电影正文母版与动效）并写入 theme1.xml：{output_path}")
             else:
-                total_slides = _generate_standard_deck(ctx, output_path, include_svg_diagrams=include_svg, motion_cfg=motion_cfg)
-                patch_theme_xml(output_path, colors, theme_name=config["org_name"])
+                with metrics.stage("deck_generation"):
+                    total_slides = _generate_standard_deck(ctx, output_path, include_svg_diagrams=include_svg, motion_cfg=motion_cfg)
+                with metrics.stage("theme_patch"):
+                    patch_theme_xml(output_path, colors, theme_name=config["org_name"])
                 print(f"[OK] 已生成 {total_slides} 页咨询级机构 PPT 模板（含原生母版/SVG矢量图示/动效）并写入 theme1.xml：{output_path}")
 
             # 导出人机通用 Brand/Style/Layout 双生态规范包（含 0 页纯净 clean_master.pptx 与自包含 assets/）
             if config.get("export_brand_pack", True):
                 svg_list = list_svg_diagram_templates(SVG_DIAGRAM_DIR)
-                pack_dir = export_brand_pack(output_path, config, colors, skin, svg_list, ctx=ctx)
+                with metrics.stage("brand_pack_export"):
+                    pack_dir = export_brand_pack(output_path, config, colors, skin, svg_list, ctx=ctx)
                 print(f"[OK] 已同步导出人机通用 Brand/Style/Layout 模板包（含 clean_master.pptx）：{pack_dir}")
 
             # 生成 4×N 全景缩略图总览墙
             if config.get("generate_thumbnail_wall", True):
-                wall_path = generate_thumbnail_wall(output_path)
+                with metrics.stage("overview_render"):
+                    wall_path = generate_thumbnail_wall(output_path)
                 print(f"[OK] 已生成 4xN 全景缩略图总览墙：{wall_path}")
 
     return output_path
@@ -573,7 +592,9 @@ def main() -> None:
     parser.add_argument("--qa-report", type=Path, help="Save a JSON technical QA report")
     args = parser.parse_args()
 
-    config = load_config(Path(args.config))
+    metrics = RunMetrics()
+    with metrics.stage("configuration"):
+        config = load_config(Path(args.config))
     if args.qa_report:
         report_path = args.qa_report.resolve()
         output_path = Path(config["output_path"])
@@ -583,20 +604,34 @@ def main() -> None:
             parser.error("--qa-report must use a .json filename")
         if report_path in (Path(args.config).resolve(), output_path.resolve()):
             parser.error("--qa-report must differ from the config and PPTX output")
-    output = build_template(config)
-    if args.qa or args.require_unique_bg or args.qa_report:
-        from qa_checker import run_qa_check
-        ok, issues = run_qa_check(output, require_unique_backgrounds=args.require_unique_bg)
+    report = {"pptx": None, "technical_qa": "not_run", "issues": [], "visual_review": "pending"}
+    exit_code = 0
+    try:
+        output = build_template(config, metrics=metrics)
+        report["pptx"] = str(output)
+        if args.qa or args.require_unique_bg or args.qa_report:
+            from qa_checker import run_qa_check
+            metrics.counters["qa_runs"] = 1
+            with metrics.stage("technical_qa"):
+                ok, issues = run_qa_check(output, require_unique_backgrounds=args.require_unique_bg)
+            report.update(technical_qa="passed" if ok else "failed", issues=issues)
+            if not ok:
+                for issue in issues:
+                    print(issue)
+                exit_code = 1
+            else:
+                print("[PASS] Technical QA passed. Rendered visual review is pending.")
+    except Exception as exc:
+        report.update(technical_qa="not_run", error=f"{type(exc).__name__}: {exc}")
+        print(f"[FAIL] {report['error']}", file=sys.stderr)
+        exit_code = 1
+    finally:
+        report["timings"] = metrics.snapshot()
         if args.qa_report:
-            args.qa_report.parent.mkdir(parents=True, exist_ok=True)
-            report = {"pptx": str(output), "technical_qa": "passed" if ok else "failed",
-                      "issues": issues, "visual_review": "pending"}
-            args.qa_report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        if not ok:
-            for issue in issues:
-                print(issue)
-            raise SystemExit(1)
-        print("[PASS] Technical QA passed. Rendered visual review is pending.")
+            write_json_atomic(args.qa_report, report)
+        print(f"[TIME] total: {report['timings']['total_seconds']:.3f}s")
+    raise SystemExit(exit_code)
+
 
 
 if __name__ == "__main__":

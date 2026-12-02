@@ -18,6 +18,14 @@ Use the Python engine in this skill directory to produce a reusable institutiona
 
 Preserve the user's institution, reference template and requested style. Use the supplied example configurations only as structural references.
 
+## Reuse the environment and keep work bounded
+
+Run `python scripts/setup_env.py --report workspace/environment.json` once at the start of a task. Use the `python` executable returned in the report for subsequent commands. When it returns `needs_install`, run it with `--install` once; a healthy current environment or project `.venv` is reused without pip installation. Python 3.11+ is required. LibreOffice and PyMuPDF are optional for a real render.
+
+Start with this file, the schema and the chosen example. Read implementation modules when a specific failure requires it. Repository development tests are for engine changes; they are not a per-template generation step.
+
+Prefer matching reviewed assets. Allow one initial photo collection/search round and at most one targeted follow-up after reading diagnostics. Do not restart the same failing requests with unchanged inputs. Generate and run technical QA together; allow at most one corrective rebuild after fixing a reported cause. If requirements remain unmet, report the missing inputs or failures and deliver an explicitly identified draft when appropriate. Keep image, identity and QA standards intact.
+
 ## Research the institution and prepare assets
 
 Resolve the official institution and department name. Verify an official brand color and motto when available. Keep unknown date and contact fields empty.
@@ -25,8 +33,10 @@ Resolve the official institution and department name. Verify an official brand c
 Prefer user-provided files and reviewed assets for the matching institution. The optional collector is run from the repository directory:
 
 ```bash
-python scripts/fetch_assets.py --query "<institution> campus architecture" --out workspace/<org_slug>/photos --count 16 --region auto
+python scripts/fetch_assets.py --query "<institution> campus architecture" --out workspace/<org_slug>/photos --style academic --org-id "<canonical-institution-and-campus-id>" --region auto
 ```
+
+Use the actual requested `--style`: standard styles target eight unique photos and `cinematic` targets sixteen. `--count` can override this for an intentional draft. Defaults are four concurrent downloads, a 90-second collection budget and at most 32 candidate URLs. The budget stops scheduling and accepting network results; local image processing and in-flight OS network cleanup can extend wall time. Workers never write output files. Configure `--workers`, `--budget-seconds`, `--max-candidates` and `--request-timeout` only when the task needs different limits.
 
 Inspect its numbered contact sheet using the host's image-viewing tool. Open full-size candidates when the contact sheet cannot establish identity, watermark status or image quality. Check original source pages and record usage information. Confirm chosen IDs with:
 
@@ -34,7 +44,9 @@ Inspect its numbered contact sheet using the host's image-viewing tool. Open ful
 python scripts/fetch_assets.py --out workspace/<org_slug>/photos --select 1,2,3,4,5,6,7,8
 ```
 
-Downloads remain candidates until selected. A reviewed cache is reusable only for its matching query. If collection fails, inspect its diagnostics and make a bounded attempt on official media/download pages using available browsing tools. Use local assets or clearly labeled generated illustrations when that fits the user's request. Avoid presenting generated scenery as a photograph of the institution.
+Downloads remain candidates until selected. Selection also stores approved images in `workspace/asset_cache/` when an explicit `--org-id` is supplied. Reuse that ID only for the same verified institution/campus; queries and styles may differ. Without an ID, reuse requires an exact query match. Cache hits recheck content hashes and quality. Newly added images still need review. The collector requires 1400×780 or larger landscape images and applies a heuristic sharpness filter; inspect source identity and actual detail visually.
+
+If collection fails, use its diagnostics to guide the one follow-up on official media/download pages. Use local assets or clearly labeled generated illustrations when that fits the user's request. Avoid presenting generated scenery as a photograph of the institution.
 
 Standard photo templates have five cover/chapter/ending background slots and three gallery slots. Eight unique photographs fill all slots. With five to seven photographs, remaining gallery slots stay editable placeholders. Cinematic has sixteen photo slots; strict uniqueness requires sixteen sources. With insufficient photos, report the draft's reuse or missing assets and resolve the input requirements before claiming strict acceptance.
 
@@ -66,6 +78,8 @@ Outputs include the demo PPTX, a brand pack with `clean_master.pptx` and JSON sp
 Technical QA checks XML structure before typed font parsing, text runs and groups, table cells, contrast estimates, text-box collisions, animation targets, native layout names and source-photo reuse.
 
 Read every reported failure and fix the cause. A JSON report records `technical_qa` and leaves `visual_review: pending`. The check covers known XML structure constraints and photo-region averages.
+
+Keep `environment.json`, `assets_manifest.json` and `qa_report.json` when diagnosing speed. Their `timings` include measured stages and relevant request/cache/build counters. Process startup/imports, agent reasoning, browser research and human review are excluded. Record those separately when comparing end-to-end runs. Do not promise a fixed total generation time based on a cached local build.
 
 For a real render, install LibreOffice and PyMuPDF and run:
 

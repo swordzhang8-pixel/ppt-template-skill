@@ -1,18 +1,11 @@
-"""
-全球通用免 VPN 批量素材采集与联系表生成脚本（v2.4 — 中国大陆 & 海外均免 VPN 开箱即用）
-核心目标：把搜图环节的 LLM Token 消耗降低 80%–95%，并实现国内外零配置自动路由、绝不卡死：
-1. 本地缓存优先（assets_manifest.json）：同一机构二次换风格 0 网络、0 Token 直接复用；
-2. 全球免 VPN 自动路由（--region auto|cn|global，默认 auto）：
-   - 海外网络：自动直连 Wikimedia Commons (CC 开源原图) + www.bing.com（短超时检测）；
-   - 中国大陆网络：Wikimedia 短超时秒跳过，自动直连 cn.bing.com 免 VPN 通道；
-   - 双端共享 20 个商业水印图库域名黑名单 + 非本部实体黑名单；
-3. 自动执行分辨率校验、MD5 去重，并将全部候选图拼成 1 张带编号的 contact_sheet.png，
-   Agent 只需调 1 次 read_file 即可完成全部视觉初筛与选图！
-"""
+"""Bounded concurrent photo collection with explicit review and institutional caching."""
 
 from __future__ import annotations
 
 import argparse
+import io
+import time
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import hashlib
 import html
 import json
@@ -24,7 +17,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter, ImageStat
+from run_metrics import RunMetrics, write_json_atomic
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -96,15 +90,24 @@ ENTITY_BLACKLIST_KEYWORDS = (
 
 def _http_get(url: str, timeout: float = 8.0) -> Tuple[Optional[bytes], Optional[str]]:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"})
+    deadline = time.monotonic() + timeout
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:
                 return None, f"http_{resp.status}"
             max_bytes = 30 * 1024 * 1024
-            data = resp.read(max_bytes + 1)
-            if len(data) > max_bytes:
-                return None, "response_too_large"
-            return data, None
+            chunks = []
+            size = 0
+            reader = getattr(resp, "read1", resp.read)
+            while time.monotonic() < deadline:
+                chunk = reader(min(65536, max_bytes + 1 - size))
+                if not chunk:
+                    return b"".join(chunks), None
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > max_bytes:
+                    return None, "response_too_large"
+            return None, "read_deadline"
     except Exception as exc:
         return None, type(exc).__name__
 
@@ -168,6 +171,7 @@ def _search_wikimedia_commons(
     query: str,
     limit: int = 12,
     diag: Optional[Dict[str, int]] = None,
+    timeout: float = 4.0,
 ) -> List[Tuple[str, str, str]]:
     """可选增强通道（4 秒短超时）：返回 (img_url, title, description_page_url)。"""
     params = urllib.parse.urlencode(
@@ -184,7 +188,7 @@ def _search_wikimedia_commons(
         }
     )
     url = f"https://commons.wikimedia.org/w/api.php?{params}"
-    raw, err = _http_get(url, timeout=4.0)
+    raw, err = _http_get(url, timeout=timeout)
     if not raw:
         if diag is not None:
             diag["network_failed"] += 1
@@ -211,7 +215,7 @@ def _search_wikimedia_commons(
         src_page = info.get("descriptionurl") or ""
         w = info.get("width", 0)
         h = info.get("height", 0)
-        if w < 1100 or h < 620:
+        if w < 1400 or h < 780:
             if diag is not None:
                 diag["filtered_small_size"] += 1
             continue
@@ -265,188 +269,332 @@ def _build_contact_sheet(image_paths: List[Path], out_path: Path, cols: int = 4)
     return out_path
 
 
+def _compute_sharpness_score(im: Image.Image) -> float:
+    """计算图像归一化边缘清晰度得分，拦截“标称高清但实际模糊/低清放大”的糊图。"""
+    sample = im.convert("L").resize((640, 360), Image.Resampling.BILINEAR)
+    edges = sample.filter(ImageFilter.FIND_EDGES)
+    # 避开 4px 边缘黑框
+    inner = edges.crop((4, 4, 636, 356))
+    return float(ImageStat.Stat(inner).mean[0])
+
+
+
+def _inspect_photo(raw, min_width, min_height, min_sharpness):
+    with Image.open(io.BytesIO(raw)) as image:
+        width, height = image.size
+        if width < min_width or height < min_height:
+            return None, {}, "filtered_small_size"
+        if not 1.15 <= width / max(1, height) <= 2.15:
+            return None, {}, "filtered_bad_aspect"
+        sharpness = _compute_sharpness_score(image)
+        if sharpness < min_sharpness:
+            return None, {}, "filtered_blurry"
+        return image.convert("RGB"), {
+            "width": width, "height": height, "sharpness": round(sharpness, 1)
+        }, None
+
+
+def _institution_cache(cache_dir, org_id):
+    identity = org_id.strip().casefold()
+    key = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    return Path(cache_dir) / key
+
+
+def _reviewed_entries(path, query, org_id, min_width, min_height, min_sharpness):
+    """Revalidate content hashes and quality before reusing approved assets."""
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if org_id:
+            if manifest.get("org_id", "").strip().casefold() != org_id.strip().casefold():
+                return []
+        elif manifest.get("query") != query:
+            return []
+        if not manifest.get("reviewed"):
+            return []
+        candidates = manifest.get("approved", manifest.get("candidates", []))
+        selected = set(manifest.get("selected", []))
+        entries = []
+        seen = set()
+        for item in candidates:
+            try:
+                source = Path(item["path"])
+                if str(source) not in selected:
+                    continue
+                raw = source.read_bytes()
+                digest = hashlib.sha256(raw).hexdigest()
+                if item.get("sha256") != digest or digest in seen:
+                    continue
+                _, metadata, reason = _inspect_photo(raw, min_width, min_height, min_sharpness)
+                if reason is None:
+                    entries.append({**item, **metadata, "path": str(source.resolve()), "sha256": digest})
+                    seen.add(digest)
+            except (OSError, KeyError, ValueError, TypeError, AttributeError):
+                continue
+        return entries
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return []
+
+
+def _download_photo(url, request_timeout, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None, "budget_exhausted"
+    return _http_get(url, timeout=min(request_timeout, remaining))
+
+
 def fetch_candidates(
     query: str,
     out_dir: Path,
-    count: int = 10,
-    min_width: int = 1100,
-    min_height: int = 620,
+    count: Optional[int] = None,
+    min_width: int = 1400,
+    min_height: int = 780,
+    min_sharpness: float = 14.0,
     region: str = "auto",
     enable_wikimedia: bool = True,
     force: bool = False,
+    style: str = "academic",
+    workers: int = 4,
+    budget_seconds: float = 90.0,
+    max_candidates: int = 32,
+    request_timeout: float = 7.0,
+    org_id: Optional[str] = None,
+    cache_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
+    count = count if count is not None else (16 if style == "cinematic" else 8)
+    if count < 1 or workers < 1 or workers > 8 or budget_seconds <= 0 or max_candidates < 1 or request_timeout <= 0:
+        raise ValueError("Positive counts/time limits and 1-8 workers are required")
+    if region not in ("auto", "cn", "global"):
+        raise ValueError("Unknown search region")
+    org_id = (org_id.strip() or None) if org_id else None
+    out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = Path(cache_dir or Path(__file__).resolve().parents[1] / "workspace" / "asset_cache").resolve()
     manifest_path = out_dir / "assets_manifest.json"
+    metrics = RunMetrics()
+    deadline = time.monotonic() + budget_seconds
+    approved = []
+    with metrics.stage("asset_cache_lookup"):
+        if not force:
+            cache_paths = [manifest_path]
+            if org_id:
+                cache_paths.append(_institution_cache(cache_dir, org_id) / "assets_manifest.json")
+            seen = set()
+            for path in cache_paths:
+                for entry in _reviewed_entries(path, query, org_id, min_width, min_height, min_sharpness):
+                    if entry["sha256"] not in seen:
+                        approved.append(entry)
+                        seen.add(entry["sha256"])
 
-    # 1. 优先命中本地缓存（0 网络、0 Token）
-    if not force and manifest_path.exists():
-        try:
-            cached = json.loads(manifest_path.read_text(encoding="utf-8"))
-            selected = [Path(p) for p in cached.get("selected", []) if Path(p).exists()]
-            if (cached.get("query") == query and cached.get("reviewed") is True
-                    and len(selected) >= min(4, count)):
-                print(f"[CACHE HIT] 命中本地已审核资产缓存（{len(selected)} 张），0 网络请求直接复用：{manifest_path}")
-                return cached
-        except Exception:
-            pass
-
-    # 2. 全球免 VPN 自动路由 + 分项失败诊断（网络失败 / 解析不到 / 尺寸不足 / 比例不符 / 内容黑名单 / 重复）
-    diag: Dict[str, int] = {
-        "network_failed": 0,
-        "parse_empty": 0,
-        "filtered_watermark": 0,
-        "filtered_off_entity": 0,
-        "filtered_small_size": 0,
-        "filtered_bad_aspect": 0,
-        "filtered_duplicate": 0,
-        "download_failed": 0,
-    }
-    candidates: List[Tuple[str, str, str]] = []
-    target_pool = max(24, count * 3)
-    if region == "cn":
-        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=7.0, diag=diag))
-    elif region == "global":
-        if enable_wikimedia:
-            candidates.extend(_search_wikimedia_commons(query, limit=14, diag=diag))
-        if len(candidates) < target_pool:
-            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=6.0, diag=diag))
-    else:
-        candidates.extend(_search_bing_images(query, host="cn.bing.com", limit=target_pool, timeout=5.0, diag=diag))
-        if len(candidates) < count * 2:
-            candidates.extend(_search_bing_images(query, host="www.bing.com", limit=target_pool, timeout=5.0, diag=diag))
-        if enable_wikimedia and len(candidates) < count * 2:
-            candidates.extend(_search_wikimedia_commons(query, limit=12, diag=diag))
-
-    seen_md5: set[str] = set()
-    saved_paths: List[Path] = []
-    saved_meta: List[Dict[str, Any]] = []
-
-    for url, title, source_page in candidates:
-        if len(saved_paths) >= count:
-            break
-        raw, dl_err = _http_get(url, timeout=7.0)
-        if not raw or len(raw) < 25_000:
-            diag["download_failed"] += 1
-            continue
-        digest = hashlib.md5(raw).hexdigest()
-        if digest in seen_md5:
-            diag["filtered_duplicate"] += 1
-            continue
-        tmp_file = out_dir / f"_tmp_{len(saved_paths)+1}.bin"
-        tmp_file.write_bytes(raw)
-        try:
-            with Image.open(tmp_file) as im:
-                iw, ih = im.size
-                aspect = iw / max(1, ih)
-                if iw < min_width or ih < min_height:
-                    diag["filtered_small_size"] += 1
-                    tmp_file.unlink(missing_ok=True)
+    saved_meta = [{**item, "id": index + 1} for index, item in enumerate(approved[:count])]
+    fully_cached = len(saved_meta) >= count
+    diagnostics = {name: 0 for name in (
+        "network_failed", "parse_empty", "filtered_watermark", "filtered_off_entity",
+        "filtered_small_size", "filtered_bad_aspect", "filtered_blurry",
+        "filtered_duplicate", "download_failed", "budget_exhausted",
+    )}
+    metrics.counters.update(search_requests=0, download_attempts=0, cache_hits=len(saved_meta))
+    candidates = []
+    if not fully_cached:
+        with metrics.stage("asset_search"):
+            channels = (["cn"] if region == "cn" else ["commons", "global"] if region == "global"
+                        else ["cn", "global", "commons"])
+            for channel in channels:
+                if len(candidates) >= max_candidates or time.monotonic() >= deadline:
+                    break
+                if channel == "commons" and not enable_wikimedia:
                     continue
-                # 仅接受适合 PPT 风景/建筑构图的横幅比例 (1.15~2.15)，拦截竖版肖像与超长细横幅
-                if not (1.15 <= aspect <= 2.15):
-                    diag["filtered_bad_aspect"] += 1
-                    tmp_file.unlink(missing_ok=True)
-                    continue
-                rgb = im.convert("RGB")
-                dest = out_dir / f"cand_{len(saved_paths)+1:02d}.jpg"
-                rgb.save(dest, format="JPEG", quality=92)
-            tmp_file.unlink(missing_ok=True)
-            seen_md5.add(digest)
-            saved_paths.append(dest)
-            saved_meta.append(
-                {
-                    "id": len(saved_paths),
-                    "path": str(dest.resolve()),
-                    "width": iw,
-                    "height": ih,
-                    "title": title[:100],
-                    "url": url,
-                    "source_page": source_page,
-                }
-            )
-        except Exception:
-            diag["download_failed"] += 1
-            tmp_file.unlink(missing_ok=True)
-            continue
+                timeout = min(5.0, max(0.01, deadline - time.monotonic()))
+                metrics.counters["search_requests"] += 1
+                if channel == "commons":
+                    results = _search_wikimedia_commons(query, limit=12, diag=diagnostics, timeout=timeout)
+                else:
+                    host = "cn.bing.com" if channel == "cn" else "www.bing.com"
+                    results = _search_bing_images(query, host=host, limit=max_candidates,
+                                                  timeout=timeout, diag=diagnostics)
+                known_urls = {item[0] for item in candidates}
+                for item in results:
+                    if item[0] not in known_urls:
+                        candidates.append(item)
+                        known_urls.add(item[0])
+                    if len(candidates) >= max_candidates:
+                        break
 
-    contact_sheet = _build_contact_sheet(saved_paths, out_dir / "contact_sheet.png") if saved_paths else None
+        with metrics.stage("asset_download_and_filter"):
+            seen_raw = set()
+            seen_images = {item["sha256"] for item in saved_meta}
+            executor = ThreadPoolExecutor(max_workers=workers)
+            pending = {}
+            position = 0
+            try:
+                while len(saved_meta) < count:
+                    needed = min(workers, count - len(saved_meta))
+                    while len(pending) < needed and position < len(candidates) and time.monotonic() < deadline:
+                        candidate = candidates[position]
+                        position += 1
+                        future = executor.submit(_download_photo, candidate[0], request_timeout, deadline)
+                        pending[future] = candidate
+                        metrics.counters["download_attempts"] += 1
+                    if not pending:
+                        break
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        diagnostics["budget_exhausted"] = 1
+                        break
+                    completed, _ = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+                    if not completed:
+                        diagnostics["budget_exhausted"] = 1
+                        break
+                    for future in completed:
+                        if time.monotonic() >= deadline:
+                            diagnostics["budget_exhausted"] = 1
+                            break
+                        url, title, source_page = pending.pop(future)
+                        try:
+                            raw, error = future.result()
+                            if not raw or len(raw) < 80_000:
+                                diagnostics["download_failed"] += 1
+                                continue
+                            raw_hash = hashlib.sha256(raw).hexdigest()
+                            if raw_hash in seen_raw:
+                                diagnostics["filtered_duplicate"] += 1
+                                continue
+                            seen_raw.add(raw_hash)
+                            image, metadata, reason = _inspect_photo(raw, min_width, min_height, min_sharpness)
+                            if reason:
+                                diagnostics[reason] += 1
+                                continue
+                            encoded = io.BytesIO()
+                            image.save(encoded, format="JPEG", quality=92)
+                            data = encoded.getvalue()
+                            digest = hashlib.sha256(data).hexdigest()
+                            if digest in seen_images:
+                                diagnostics["filtered_duplicate"] += 1
+                                continue
+                            if time.monotonic() >= deadline:
+                                diagnostics["budget_exhausted"] = 1
+                                break
+                            dest = out_dir / f"cand_{digest}.jpg"
+                            dest.write_bytes(data)
+                            saved_meta.append({
+                                "id": len(saved_meta) + 1, "path": str(dest), "sha256": digest,
+                                **metadata, "title": title[:100], "url": url, "source_page": source_page,
+                            })
+                            seen_images.add(digest)
+                        except Exception:
+                            diagnostics["download_failed"] += 1
+                        if len(saved_meta) >= count:
+                            break
+            finally:
+                # Workers only return bytes. They never write assets or mutate the manifest.
+                for future in pending:
+                    future.cancel()
+                executor.shutdown(wait=False, cancel_futures=True)
+                metrics.counters["discarded_inflight"] = len(pending)
+
+    if time.monotonic() >= deadline and not fully_cached:
+        diagnostics["budget_exhausted"] = 1
+    with metrics.stage("contact_sheet"):
+        paths = [Path(item["path"]) for item in saved_meta]
+        contact_sheet = _build_contact_sheet(paths, out_dir / "contact_sheet.png") if paths else None
     manifest = {
-        "query": query,
-        "region": region,
-        "diagnostics": diag,
-        "candidates": saved_meta,
-        "contact_sheet": str(contact_sheet.resolve()) if contact_sheet else None,
-        "selected": [],
-        "reviewed": False,
+        "query": query, "org_id": org_id, "style": style, "requested_count": count,
+        "region": region, "diagnostics": diagnostics, "candidates": saved_meta,
+        "contact_sheet": str(contact_sheet) if contact_sheet else None,
+        "selected": [item["path"] for item in saved_meta if item["sha256"] in {p["sha256"] for p in approved}],
+        "reviewed": bool(approved), "review_pending": not fully_cached, "cache_dir": str(cache_dir),
+        "limits": {"workers": workers, "budget_seconds": budget_seconds, "max_candidates": max_candidates},
+        "timings": metrics.snapshot(),
     }
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    print(
-        f"[DIAG] 采图诊断: 成功={len(saved_paths)} | 网络失败={diag['network_failed']} | 页面解析为空={diag['parse_empty']} | "
-        f"下载失败={diag['download_failed']} | 尺寸不足={diag['filtered_small_size']} | 比例不符(肖像/横幅)={diag['filtered_bad_aspect']} | "
-        f"内容/实体不符={diag['filtered_off_entity']} | 水印黑名单={diag['filtered_watermark']} | 去重={diag['filtered_duplicate']}"
-    )
-    if len(saved_paths) < 4:
-        print(
-            f"[FUSE TRIGGERED] 本轮仅抓到 {len(saved_paths)} 张达标高清实景图（< 4 张）。"
-            f"请结合上方 [DIAG] 原因排查，或直接使用用户本地照片 / image-generator 兜底。"
-        )
+    write_json_atomic(manifest_path, manifest)
+    print(f"[DIAG] approved_cache={len(approved)} candidates={len(saved_meta)}/{count} attempts={metrics.counters['download_attempts']} filters={diagnostics}")
+    if fully_cached:
+        print(f"[CACHE HIT] Reusing {len(saved_meta)} reviewed, hash-verified images")
+    elif len(saved_meta) < count:
+        print("[FUSE TRIGGERED] Photo target not met within this round. Review diagnostics before one targeted retry.")
     else:
-        print(f"[OK] 已抓取 {len(saved_paths)} 张去重高清候选图（已保留 source_page 来源页），联系表：{contact_sheet}")
-        print(f"[NEXT] Agent 仅需调用 1 次 read_file 查看 {contact_sheet}，再运行 --select 1,3,5,... 固化选图。")
+        print(f"[NEXT] Review {contact_sheet} and confirm IDs with --select")
     return manifest
 
 
 def apply_selection(out_dir: Path, select_ids: List[int]) -> Path:
-    manifest_path = out_dir / "assets_manifest.json"
-    if not manifest_path.exists():
-        raise FileNotFoundError(f"未找到 {manifest_path}，请先执行抓取。")
+    manifest_path = Path(out_dir) / "assets_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    id_map = {item["id"]: item["path"] for item in manifest.get("candidates", [])}
-    chosen = [id_map[i] for i in select_ids if i in id_map and Path(id_map[i]).exists()]
-    if len(chosen) != len(set(select_ids)):
-        raise ValueError("Selection contains unknown IDs or missing files")
-    manifest["selected"] = list(dict.fromkeys(chosen))
+    id_map = {item["id"]: item for item in manifest.get("candidates", [])}
+    ids = list(dict.fromkeys(select_ids))
+    if not ids or any(index not in id_map or not Path(id_map[index]["path"]).is_file() for index in ids):
+        raise ValueError("Selection must contain existing candidate IDs")
+    chosen = []
+    for index in ids:
+        entry = dict(id_map[index])
+        raw = Path(entry["path"]).read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        if entry.get("sha256") and entry["sha256"] != digest:
+            raise ValueError("Candidate content changed after collection; fetch and review it again")
+        entry["sha256"] = digest
+        chosen.append(entry)
+    manifest["selected"] = [entry["path"] for entry in chosen]
     manifest["reviewed"] = True
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[OK] 已固化 {len(chosen)} 张精选素材到缓存清单：{manifest_path}")
+    manifest["review_pending"] = False
+    write_json_atomic(manifest_path, manifest)
+    if manifest.get("org_id"):
+        directory = _institution_cache(manifest["cache_dir"], manifest["org_id"])
+        directory.mkdir(parents=True, exist_ok=True)
+        cache_path = directory / "assets_manifest.json"
+        try:
+            existing = json.loads(cache_path.read_text(encoding="utf-8"))
+            approved = {item["sha256"]: item for item in existing.get("approved", [])}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            approved = {}
+        for entry in chosen:
+            source = Path(entry["path"])
+            dest = directory / f"{entry['sha256']}.jpg"
+            if not dest.exists() or hashlib.sha256(dest.read_bytes()).hexdigest() != entry["sha256"]:
+                dest.write_bytes(source.read_bytes())
+            approved[entry["sha256"]] = {**entry, "path": str(dest)}
+        cache_manifest = {
+            "org_id": manifest["org_id"], "reviewed": True,
+            "approved": list(approved.values()), "selected": [item["path"] for item in approved.values()],
+        }
+        write_json_atomic(cache_path, cache_manifest)
+    print(f"[OK] Reviewed {len(chosen)} selected assets")
     return manifest_path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Domestic-friendly batch photo fetcher with contact sheet & local cache.")
-    parser.add_argument("--query", default="", help="Search query (e.g. '现代高校图书馆 校园建筑 风景')")
-    parser.add_argument("--out", required=True, help="Output directory (e.g. workspace/<org_slug>/photos)")
-    parser.add_argument("--count", type=int, default=10, help="Target candidate image count (default: 10)")
-    parser.add_argument(
-        "--region",
-        choices=["auto", "cn", "global"],
-        default="auto",
-        help="Zero-VPN routing mode: auto (Mainland China + Global auto-fallback), cn (Mainland China only), global (Wikimedia + www.bing.com)",
-    )
-    parser.add_argument("--no-wikimedia", action="store_true", help="Disable Wikimedia Commons fallback")
-    parser.add_argument("--force", action="store_true", help="Ignore existing cache and re-fetch")
-    parser.add_argument("--select", default="", help="Comma-separated candidate IDs to finalize into manifest (e.g. '1,3,5,7')")
+    parser = argparse.ArgumentParser(description="Bounded concurrent photo search with reviewed institutional caching.")
+    parser.add_argument("--query", default="")
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--style", choices=["academic", "tech_dark", "formal_gov", "eco_fresh", "cinematic"], default="academic")
+    parser.add_argument("--count", type=int, help="Default is 8 for standard styles and 16 for cinematic")
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--budget-seconds", type=float, default=90)
+    parser.add_argument("--max-candidates", type=int, default=32)
+    parser.add_argument("--request-timeout", type=float, default=7)
+    parser.add_argument("--org-id", help="Explicit canonical institution identity, including campus/department when needed")
+    parser.add_argument("--cache-dir", type=Path)
+    parser.add_argument("--region", choices=["auto", "cn", "global"], default="auto")
+    parser.add_argument("--no-wikimedia", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--select", default="")
     args = parser.parse_args()
-
-    out_dir = Path(args.out)
     if args.select:
-        ids = [int(x.strip()) for x in args.select.split(",") if x.strip().isdigit()]
-        apply_selection(out_dir, ids)
+        try:
+            ids = [int(value.strip()) for value in args.select.split(",")]
+            apply_selection(args.out, ids)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
         return
-
     if not args.query:
-        print("[ERROR] 请提供 --query 参数或 --select 参数。", file=sys.stderr)
-        sys.exit(2)
-
-    fetch_candidates(
-        query=args.query,
-        out_dir=out_dir,
-        count=args.count,
-        region=args.region,
-        enable_wikimedia=not args.no_wikimedia,
-        force=args.force,
-    )
+        parser.error("--query is required for collection")
+    try:
+        fetch_candidates(
+            args.query, args.out, count=args.count, style=args.style, workers=args.workers,
+            budget_seconds=args.budget_seconds, max_candidates=args.max_candidates,
+            request_timeout=args.request_timeout, org_id=args.org_id, cache_dir=args.cache_dir,
+            region=args.region, enable_wikimedia=not args.no_wikimedia, force=args.force,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

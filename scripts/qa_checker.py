@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from lxml import etree
-from PIL import Image
+from PIL import Image, ImageFilter, ImageStat
 from pptx import Presentation
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -295,8 +295,19 @@ def run_qa_check(pptx_path: Path, require_unique_backgrounds: bool = False,
                         seen[digest] = layout.name
     if require_bg_photo or require_unique_backgrounds:
         for layout in all_layouts:
-            if layout.name in slots and _part_background(layout, _theme_palette(layout.part))[1] is None:
-                issues.append(f"[FAIL][MissingPhoto] {layout.name} 缺少背景照片")
+            if layout.name in slots:
+                _, bg_pil = _part_background(layout, _theme_palette(layout.part))
+                if bg_pil is None:
+                    issues.append(f"[FAIL][MissingPhoto] {layout.name} 缺少背景照片")
+                else:
+                    bw_p, bh_p = bg_pil.size
+                    roi = bg_pil.crop((int(bw_p * 0.55), int(bh_p * 0.12), int(bw_p * 0.95), int(bh_p * 0.88)))
+                    roi_gray = roi.convert("L").resize((360, 270), Image.Resampling.BILINEAR)
+                    edge_mean = float(ImageStat.Stat(roi_gray.filter(ImageFilter.FIND_EDGES).crop((4, 4, 356, 266))).mean[0])
+                    if edge_mean < 7.5:
+                        issues.append(
+                            f"[FAIL][BlurPhoto] {layout.name} 右侧建筑实景清晰度得分仅 {edge_mean:.1f} (< 7.5)，疑似低清放大糊图，请更换 >= 1400x780 高清原图！"
+                        )
 
     for index, slide in enumerate(prs.slides, 1):
         palette = _theme_palette(slide.part)
